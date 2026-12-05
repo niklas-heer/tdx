@@ -13,6 +13,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/BurntSushi/toml"
+	"github.com/niklas-heer/tdx/internal/config"
 )
 
 //go:embed themes/*.toml
@@ -131,7 +132,7 @@ func loadUserThemes() map[string]ColorsConfig {
 
 	// Get user themes directory
 	var themesDir string
-	if xdgConfig := os.Getenv("XDG_CONFIG_HOME"); xdgConfig != "" {
+	if xdgConfig := config.XDGConfigHome(); xdgConfig != "" {
 		themesDir = filepath.Join(xdgConfig, "tdx", "themes")
 	} else {
 		homeDir, err := os.UserHomeDir()
@@ -262,7 +263,7 @@ var configWarnings io.Writer = os.Stderr
 // checks them.
 func configSearchPaths() []string {
 	var paths []string
-	if xdgConfig := os.Getenv("XDG_CONFIG_HOME"); xdgConfig != "" {
+	if xdgConfig := config.XDGConfigHome(); xdgConfig != "" {
 		paths = append(paths, filepath.Join(xdgConfig, "tdx", "config.toml"))
 	}
 	if home, err := os.UserHomeDir(); err == nil {
@@ -513,7 +514,7 @@ func getConfigPath() (string, error) {
 	var configDir string
 
 	// Check XDG_CONFIG_HOME first
-	if xdgConfig := os.Getenv("XDG_CONFIG_HOME"); xdgConfig != "" {
+	if xdgConfig := config.XDGConfigHome(); xdgConfig != "" {
 		configDir = filepath.Join(xdgConfig, "tdx")
 	} else {
 		// Fall back to ~/.config/tdx
