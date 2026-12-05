@@ -15,8 +15,13 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/niklas-heer/tdx/internal/config"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
+
+// busyTimeout bounds how long Open and each statement wait for other tdx
+// processes sharing the database.
+const busyTimeout = 5 * time.Second
 
 // VersionInfo holds metadata for a single stored version of a file.
 type VersionInfo struct {
@@ -110,7 +115,9 @@ func Open(maxVersions int) (*Store, error) {
 		return nil, fmt.Errorf("versioning: create store dir: %w", err)
 	}
 
-	db, err := sql.Open("sqlite", dbPath)
+	// Immediate transactions take the write lock up front, where the busy
+	// timeout applies, instead of failing while upgrading from a read.
+	db, err := sql.Open("sqlite", dbPath+"?_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("versioning: open db: %w", err)
 	}
@@ -119,21 +126,21 @@ func Open(maxVersions int) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	if _, err := db.Exec("PRAGMA busy_timeout=5000;"); err != nil {
+	if _, err := db.Exec(fmt.Sprintf("PRAGMA busy_timeout=%d;", busyTimeout.Milliseconds())); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("versioning: set busy timeout: %w", err)
 	}
 
 	// Optimise for high-frequency writes.
-	if _, err := db.Exec("PRAGMA journal_mode=WAL;"); err != nil {
+	if err := execRetryingBusy(db, "PRAGMA journal_mode=WAL;"); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("versioning: set WAL mode: %w", err)
 	}
-	if _, err := db.Exec("PRAGMA synchronous=NORMAL;"); err != nil {
+	if err := execRetryingBusy(db, "PRAGMA synchronous=NORMAL;"); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("versioning: set synchronous: %w", err)
 	}
-	if _, err := db.Exec(initSQL); err != nil {
+	if err := execRetryingBusy(db, initSQL); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("versioning: init schema: %w", err)
 	}
@@ -144,6 +151,28 @@ func Open(maxVersions int) (*Store, error) {
 		fileIDCache: make(map[string]int64),
 		MaxVersions: maxVersions,
 	}, nil
+}
+
+// execRetryingBusy runs idempotent setup statements. Switching a new database
+// to WAL can report busy without consulting SQLite's busy handler.
+func execRetryingBusy(db *sql.DB, query string) error {
+	deadline := time.Now().Add(busyTimeout)
+	for delay := time.Millisecond; ; delay = min(2*delay, 50*time.Millisecond) {
+		_, err := db.Exec(query)
+		if !isBusy(err) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(delay)
+	}
+}
+
+func isBusy(err error) bool {
+	var sqliteErr *sqlite.Error
+	if !errors.As(err, &sqliteErr) {
+		return false
+	}
+	code := sqliteErr.Code() & 0xff // strip extended result codes
+	return code == sqlite3.SQLITE_BUSY || code == sqlite3.SQLITE_LOCKED
 }
 
 // resolveFileID returns the files.id for filePath, inserting a row if necessary.
@@ -324,24 +353,15 @@ func (s *Store) ListVersions(filePath string) (versions []VersionInfo, err error
 	return versions, err
 }
 
-// Close checkpoints the WAL back into the main database file, then closes the
-// connection. Without an explicit checkpoint, SQLite leaves the .wal and .shm
-// files on disk even after the last connection is closed.
+// Close copies what it can of the WAL into the main database file, then closes
+// the connection. Writes are durable once committed, so a checkpoint that
+// another process keeps busy is not a failure: its frames stay in the WAL for a
+// later checkpoint, and SQLite removes the WAL when the last connection closes.
 func (s *Store) Close() error {
-	// TRUNCATE mode writes all WAL frames to the database and truncates the WAL
-	// file to zero bytes, leaving a clean single-file state on exit.
-	var busy, logFrames, checkpointedFrames int
-	checkpointErr := s.db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(
-		&busy,
-		&logFrames,
-		&checkpointedFrames,
-	)
-	if checkpointErr == nil && busy != 0 {
-		checkpointErr = fmt.Errorf(
-			"checkpoint remained busy (%d WAL frames, %d checkpointed)",
-			logFrames,
-			checkpointedFrames,
-		)
+	// PASSIVE never waits for or blocks other readers and writers.
+	_, checkpointErr := s.db.Exec("PRAGMA wal_checkpoint(PASSIVE)")
+	if isBusy(checkpointErr) {
+		checkpointErr = nil
 	}
 	closeErr := s.db.Close()
 	if checkpointErr != nil {

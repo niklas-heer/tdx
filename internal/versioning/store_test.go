@@ -52,7 +52,9 @@ func TestPruneAllReturnsEveryFailure(t *testing.T) {
 	}
 }
 
-func TestCloseReportsBusyCheckpoint(t *testing.T) {
+// Another process holding a read snapshot prevents a full checkpoint. The
+// writes are already committed, so closing must succeed and keep them.
+func TestCloseToleratesBusyCheckpoint(t *testing.T) {
 	dir := t.TempDir()
 	SetStoreDirForTesting(dir)
 	defer ResetStoreDirForTesting()
@@ -79,12 +81,30 @@ func TestCloseReportsBusyCheckpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = s.Close()
-	if err == nil || !strings.Contains(err.Error(), "checkpoint remained busy") {
-		t.Fatalf("Close() error = %v, want busy checkpoint error", err)
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close() error = %v, want success with a busy checkpoint", err)
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("Close() returned scan error instead of checkpoint status: %v", err)
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rowCount(t, reader); got != 2 {
+		t.Fatalf("version rows = %d, want 2", got)
+	}
+}
+
+func TestCloseLeavesNoWALForTheLastConnection(t *testing.T) {
+	dir := t.TempDir()
+	SetStoreDirForTesting(dir)
+	defer ResetStoreDirForTesting()
+	s := openStore(t)
+	if err := s.SaveVersion("/todo.md", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(s.dbPath + "-wal"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("WAL left behind: %v %v", info, err)
 	}
 }
 
