@@ -144,6 +144,8 @@ All task mutation commands support `--if-revision`. A stale revision fails befor
 source <(tdx completion bash)
 # Zsh: after autoload -Uz compinit && compinit
 source <(tdx completion zsh)
+# Or install it in a directory on $fpath before compinit runs
+tdx completion zsh > ~/.zfunc/_tdx
 # Fish: create its completions directory first if needed
 tdx completion fish > ~/.config/fish/completions/tdx.fish
 ```

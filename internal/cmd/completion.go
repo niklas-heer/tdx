@@ -48,7 +48,11 @@ _tdx_complete() {
 complete -o default -F _tdx_complete tdx
 `
 
-const zshCompletion = `# Load after compinit: source <(tdx completion zsh)
+// The #compdef line must come first for compinit to autoload the script from
+// $fpath; the trailing check also supports sourcing it.
+const zshCompletion = `#compdef tdx
+# Install as _tdx in a directory on $fpath, or load after compinit:
+#   source <(tdx completion zsh)
 _tdx_complete() {
     local curcontext="$curcontext" state line
     _arguments -s \
@@ -75,7 +79,11 @@ _tdx_complete() {
         fi
     fi
 }
-compdef _tdx_complete tdx
+if [[ ${funcstack[1]} == _tdx ]]; then
+    _tdx_complete "$@"
+else
+    compdef _tdx_complete tdx
+fi
 `
 
 const fishCompletion = `# Save to ~/.config/fish/completions/tdx.fish
