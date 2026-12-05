@@ -165,6 +165,7 @@ func (s RecentStore) Load() (*RecentFiles, error) {
 		return nil, err
 	}
 
+	TightenFile(path) // earlier versions wrote this list world-readable
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -205,7 +206,7 @@ func (s RecentStore) save(r *RecentFiles) error {
 
 	// Ensure config directory exists
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 
@@ -214,7 +215,11 @@ func (s RecentStore) save(r *RecentFiles) error {
 		return err
 	}
 
-	return os.WriteFile(path, data, 0644)
+	// Restrict the file before writing private paths into it.
+	if err := EnsurePrivateFile(path); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
 }
 
 // GetRecentFilesPath returns the path to the recent files JSON file

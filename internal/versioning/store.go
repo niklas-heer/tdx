@@ -111,9 +111,16 @@ func Open(maxVersions int) (*Store, error) {
 		return nil, err
 	}
 
-	if err := os.MkdirAll(filepath.Dir(dbPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return nil, fmt.Errorf("versioning: create store dir: %w", err)
 	}
+	// History holds file contents: keep the database owner-only, including
+	// files an earlier version created world-readable.
+	if err := config.EnsurePrivateFile(dbPath); err != nil {
+		return nil, fmt.Errorf("versioning: create database: %w", err)
+	}
+	config.TightenFile(dbPath + "-wal")
+	config.TightenFile(dbPath + "-shm")
 
 	// Immediate transactions take the write lock up front, where the busy
 	// timeout applies, instead of failing while upgrading from a read.

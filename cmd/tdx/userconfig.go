@@ -524,8 +524,9 @@ func getConfigPath() (string, error) {
 		configDir = filepath.Join(homeDir, ".config", "tdx")
 	}
 
-	// Ensure directory exists
-	if err := os.MkdirAll(configDir, 0755); err != nil {
+	// Ensure directory exists. It also holds private history, so only the
+	// owner gets access to a new one.
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		return "", err
 	}
 
