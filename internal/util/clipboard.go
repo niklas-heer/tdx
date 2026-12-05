@@ -101,6 +101,13 @@ func (c SystemClipboard) execute(copying bool, input string) (string, error) {
 			cmd := exec.CommandContext(ctx, name, args...)
 			cmd.Stdin = strings.NewReader(input)
 			cmd.WaitDelay = 100 * time.Millisecond
+			if copying {
+				// wl-copy and xclip fork a child that serves the clipboard and
+				// keeps inherited descriptors open. Nil stdout and stderr use
+				// the null device, so Run waits only for the helper itself and
+				// still reports a failed start or nonzero exit.
+				return "", cmd.Run()
+			}
 			output, err := cmd.Output()
 			return string(output), err
 		}
