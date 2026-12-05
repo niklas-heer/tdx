@@ -160,6 +160,23 @@ brew install niklas-heer/tap/tdx
 
 To upgrade an existing Homebrew installation, run `brew update` and `brew upgrade niklas-heer/tap/tdx`.
 
+### Arch Linux / Omarchy
+
+Set up the signed [`[nheer]` pacman repository](https://github.com/niklas-heer/arch-repo) once:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/niklas-heer/arch-repo/main/scripts/install-repo.sh | bash
+```
+
+Then install tdx:
+
+```bash
+omarchy pkg add tdx    # Omarchy
+sudo pacman -S tdx     # Arch Linux
+```
+
+The packages (`x86_64`) and the repository database are GPG-signed. See [`niklas-heer/arch-repo`](https://github.com/niklas-heer/arch-repo) for manual setup and to verify the key fingerprint.
+
 ### Quick Install Script
 
 ```bash
