@@ -54,6 +54,14 @@ While focused, **n** adds a task after the selection; in an empty section it cre
 
 Section editing uses the same guarded saves and version history as task editing. Read-only files support section browsing and focus without permitting heading edits.
 
+### What's new in 0.15.1
+
+[Release notes and behavior changes](docs/releases/0.15.1.md) · [Download v0.15.1](https://github.com/niklas-heer/tdx/releases/tag/v0.15.1)
+
+- CLI commands respect a file's read-only setting, saves refuse write-protected files and quitting warns about unsaved changes.
+- Version history and the recent files list are readable only by you.
+- Fixes for external file changes, saving themes, `tdx last`, clipboard copying, zsh completion and short terminals.
+
 ### What's new in 0.15.0
 
 [Release notes and upgrade guidance](docs/releases/0.15.0.md) · [Download v0.15.0](https://github.com/niklas-heer/tdx/releases/tag/v0.15.0)
@@ -189,7 +197,7 @@ The installer verifies the selected executable against the release's `SHA256SUMS
 
 New releases also publish a signed provenance bundle. With GitHub CLI installed, verify a downloaded executable using `gh attestation verify <binary> --repo niklas-heer/tdx`. Checksum verification detects mismatched bytes; attestation verification separately checks the build's provenance.
 
-The installer writes to `~/.local/bin` by default. Add that directory to `PATH`, or set `TDX_INSTALL_DIR` when running the script. To pin a release, use `curl -fsSL https://niklas-heer.github.io/tdx/install.sh | TDX_VERSION=0.15.0 bash`. Check `command -v tdx` if an older installation exists elsewhere.
+The installer writes to `~/.local/bin` by default. Add that directory to `PATH`, or set `TDX_INSTALL_DIR` when running the script. To pin a release, use `curl -fsSL https://niklas-heer.github.io/tdx/install.sh | TDX_VERSION=0.15.1 bash`. Check `command -v tdx` if an older installation exists elsewhere.
 
 ### Download Binary
 
