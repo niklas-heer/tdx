@@ -155,6 +155,9 @@ func ValidateCommand(command string, args []string) error {
 		if len(args) < 1 {
 			return fmt.Errorf("add requires text argument")
 		}
+		if blank(args) {
+			return fmt.Errorf("add requires non-empty task text")
+		}
 	case "toggle", "delete", "done", "undone":
 		if len(args) != 1 {
 			return fmt.Errorf("%s requires exactly one index argument", command)
@@ -162,6 +165,9 @@ func ValidateCommand(command string, args []string) error {
 	case "edit":
 		if len(args) < 2 {
 			return fmt.Errorf("edit requires index and text arguments")
+		}
+		if blank(args[1:]) {
+			return fmt.Errorf("edit requires non-empty task text")
 		}
 	default:
 		return fmt.Errorf("unknown command: %s", command)
@@ -173,6 +179,11 @@ func ValidateCommand(command string, args []string) error {
 		}
 	}
 	return nil
+}
+
+// blank reports whether the words joined into task text are only whitespace.
+func blank(words []string) bool {
+	return strings.TrimSpace(strings.Join(words, " ")) == ""
 }
 
 // HandleCommand returns errors to its caller so deferred cleanup can run.
