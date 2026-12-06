@@ -33,7 +33,7 @@
               }
             else
               ./.;
-          vendorHash = "sha256-V7AF9AhUyekWMKHr0YRPPWPDtwksCrT5cJIJ3JLkLzo=";
+          vendorHash = "sha256-Q+LlAX/q829oxBQCdD2Ru8jIPZio5GGsGUKRaHbMYDA=";
           subPackages = [ "cmd/tdx" ];
           doCheck = false;
           ldflags = [
