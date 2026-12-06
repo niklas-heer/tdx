@@ -29,7 +29,13 @@ class VisualTerminal(pty_suite.Terminal):
         super().__init__(*args)
 
     def resize(self, width, height):
+        # When the screen shrinks, pyte clips rows from the top but leaves the
+        # cursor on its old row, below the new bottom. Terminals move the
+        # cursor with its content. Without that, tdx's relative cursor-up on
+        # redraw can land mid-screen and scroll the frame into history.
+        clipped = max(0, self.screen.lines - height)
         self.screen.resize(lines=height, columns=width)
+        self.screen.cursor.y = max(0, self.screen.cursor.y - clipped)
         super().resize(width, height)
 
     def pump(self, seconds=0.05):
