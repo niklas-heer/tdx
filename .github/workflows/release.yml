@@ -120,27 +120,50 @@ jobs:
           cd tdx
           ./scripts/update-homebrew.sh "$VERSION"
 
-      - name: Commit and push changes
+      - name: Open Homebrew update PR
+        id: homebrew_pr
         working-directory: homebrew-tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
+          branch="update/tdx-$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
           git add Formula/tdx.rb
           if git diff --staged --quiet; then
             echo "No changes to commit"
-          else
-            git commit -m "chore: update tdx to v${{ steps.version.outputs.version }}"
-            git push
+            echo "status=current" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          git commit -m "chore: update tdx to v$VERSION"
+          git push --force origin "HEAD:refs/heads/$branch"
+          pr_url=$(gh pr list --repo niklas-heer/homebrew-tap --head "$branch" --base main --state open --json url --jq '.[0].url // empty')
+          if [ -z "$pr_url" ]; then
+            pr_url=$(gh pr create --repo niklas-heer/homebrew-tap \
+              --base main \
+              --head "$branch" \
+              --title "chore: update tdx to v$VERSION" \
+              --body "Updates \`Formula/tdx.rb\` to [v$VERSION](https://github.com/niklas-heer/tdx/releases/tag/v$VERSION) with verified SHA-256 checksums for macOS and Linux (ARM64 and x86-64). Merge to publish the formula update.")
+          fi
+          echo "status=pr" >> "$GITHUB_OUTPUT"
+          echo "pr_url=$pr_url" >> "$GITHUB_OUTPUT"
 
       - name: Create summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PR_STATUS: ${{ steps.homebrew_pr.outputs.status }}
+          PR_URL: ${{ steps.homebrew_pr.outputs.pr_url }}
         run: |
           {
-          echo "## Homebrew Tap Updated"
-          echo ""
-          echo "Formula updated to version **v${{ steps.version.outputs.version }}**."
-          echo ""
-          echo '```bash'
-          echo "brew upgrade niklas-heer/tap/tdx"
-          echo '```'
+            if [ "$PR_STATUS" = "pr" ]; then
+              echo "## Homebrew Tap PR Opened"
+              echo ""
+              echo "Formula update for **v${VERSION}** awaits merge: ${PR_URL}"
+            else
+              echo "## Homebrew Tap Up To Date"
+              echo ""
+              echo "Formula is already at version **v${VERSION}**."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
