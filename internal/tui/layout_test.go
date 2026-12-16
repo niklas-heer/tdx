@@ -163,6 +163,53 @@ func TestInlineLayoutBoundsEveryModal(t *testing.T) {
 	}
 }
 
+func TestFilterMenusKeepSelectionVisible(t *testing.T) {
+	var tasks strings.Builder
+	for i := 1; i <= 10; i++ {
+		fmt.Fprintf(&tasks, "- [ ] task %d #a%02d !p%d\n", i, i, i)
+	}
+	for _, menu := range []struct {
+		key   rune
+		label string
+	}{
+		{'t', "#a%02d"},
+		{'p', "!p%d"},
+	} {
+		t.Run(string(menu.key), func(t *testing.T) {
+			m := testModelWithMarkdown(tasks.String())
+			m.TermWidth, m.TermHeight = 48, 12
+			m = press(t, m, letter(menu.key))
+			check := func(n int, checkbox string) {
+				t.Helper()
+				frame := assertInlineFrameBounds(t, m)
+				want := "→ " + checkbox + " " + fmt.Sprintf(menu.label, n)
+				if !strings.Contains(frame, want) {
+					t.Fatalf("missing %q at height %d:\n%s", want, m.TermHeight, frame)
+				}
+			}
+			check(1, "[ ]")
+			for i := 2; i <= 10; i++ {
+				m = press(t, m, letter('j'))
+				check(i, "[ ]")
+			}
+			for _, height := range []int{8, 4, 2, 24, 9} {
+				m.TermHeight = height
+				check(10, "[ ]")
+			}
+			m = press(t, m, tea.KeyPressMsg{Code: tea.KeySpace})
+			m = press(t, m, letter(menu.key))
+			for range 9 {
+				m = press(t, m, letter('j'))
+			}
+			check(10, "[✓]")
+			for i := 9; i >= 1; i-- {
+				m = press(t, m, letter('k'))
+				check(i, "[ ]")
+			}
+		})
+	}
+}
+
 func TestInlineLayoutResizesWithoutLosingSelection(t *testing.T) {
 	m := richLayoutModel()
 	m.SelectedIndex = 80
