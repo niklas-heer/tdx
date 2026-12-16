@@ -165,6 +165,7 @@ func TestInlineLayoutBoundsEveryModal(t *testing.T) {
 
 func TestFilterMenusKeepSelectionVisible(t *testing.T) {
 	var tasks strings.Builder
+	tasks.WriteString("# Project\n\n")
 	for i := 1; i <= 10; i++ {
 		fmt.Fprintf(&tasks, "- [ ] task %d #a%02d !p%d\n", i, i, i)
 	}
@@ -178,6 +179,7 @@ func TestFilterMenusKeepSelectionVisible(t *testing.T) {
 		t.Run(string(menu.key), func(t *testing.T) {
 			m := testModelWithMarkdown(tasks.String())
 			m.TermWidth, m.TermHeight = 48, 12
+			m.focusSection(0)
 			m = press(t, m, letter(menu.key))
 			check := func(n int, checkbox string) {
 				t.Helper()
@@ -192,7 +194,7 @@ func TestFilterMenusKeepSelectionVisible(t *testing.T) {
 				m = press(t, m, letter('j'))
 				check(i, "[ ]")
 			}
-			for _, height := range []int{8, 4, 2, 24, 9} {
+			for _, height := range []int{8, 4, 3, 2, 24, 9} {
 				m.TermHeight = height
 				check(10, "[ ]")
 			}

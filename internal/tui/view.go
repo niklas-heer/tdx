@@ -117,8 +117,8 @@ func (m Model) renderView() string {
 	}
 	if overlay != "" {
 		overlay = fitFrame(overlay, m.TermWidth, m.frameHeight())
-		// With one row, composing over the status bar would hide the overlay.
-		if m.frameHeight() == 1 {
+		// In one or two rows, the status bar and section banner can crowd out the overlay.
+		if height := m.frameHeight(); height > 0 && height <= 2 {
 			return overlay
 		}
 		minHeight := max(11, lipgloss.Height(background), lipgloss.Height(overlay)+1)
