@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>tdx | Your todos are a Markdown file</title>
+    <meta
+      name="description"
+      content="A todo manager for the terminal that keeps your tasks in a Markdown file. Check a box in your browser and watch the file change."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#20222c" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href="https://tdx.nheer.io/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tdx.nheer.io/" />
+    <meta property="og:title" content="tdx: your todos are a Markdown file" />
+    <meta property="og:description" content="A todo manager for the terminal. Check a box in your browser and watch the file change." />
+    <meta property="og:image" content="https://tdx.nheer.io/social.png" />
+    <meta property="og:image:alt" content="A Markdown todo list on paper beside the same list in tdx, with a large checked box." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="preload" href="/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/JetBrainsMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body data-version="{{version}}">
+    <a class="skip" href="#main">Skip to content</a>
+    <main id="main">
+      <section class="stage" aria-label="Try tdx">
+        <div class="intro paper">
+          <header>
+            <a class="brand" href="/">tdx</a>
+            <nav aria-label="Main">
+              <a href="#video">Video</a>
+              <a href="https://github.com/niklas-heer/tdx" data-count="github">GitHub</a>
+              <a href="https://nheer.io/?v=1">nheer.io</a>
+              <a class="button" href="#install">Install</a>
+            </nav>
+          </header>
+          <div class="pitch">
+            <h1>Your todos are a Markdown file.</h1>
+            <p>
+              tdx opens it in your terminal. Press space on a task and the file
+              gets an <code>x</code>.
+            </p>
+          </div>
+        </div>
+
+        <div class="echo term">
+          <button type="button" id="big" aria-label="Check the selected task">
+            <span id="box" aria-hidden="true">[ ]</span>
+            <span id="task" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div class="file paper" id="demo">
+          <h2 class="name">todo.md</h2>
+          <pre id="file" tabindex="0" aria-label="Contents of todo.md"></pre>
+          <p id="say" role="status">Click the terminal and press space, or tap a task.</p>
+          <noscript><p>The live list needs JavaScript. The video below shows tdx at work.</p></noscript>
+        </div>
+
+        <div class="app term">
+          <div
+            id="terminal"
+            tabindex="0"
+            role="application"
+            aria-label="tdx with todo.md open"
+            aria-describedby="keys-help"
+          >
+            <div id="screen" aria-hidden="true"></div>
+            <div id="over" aria-hidden="true"></div>
+          </div>
+          <p id="keys-help" class="sr">
+            j and k move, space checks a task, t, p and D filter, u undoes. Tab leaves the terminal.
+          </p>
+          <p id="announce" class="sr" aria-live="polite"></p>
+          <div class="keys" role="group" aria-label="Keys">
+            <button type="button" data-key="k"><kbd>k</kbd> up</button>
+            <button type="button" data-key="j"><kbd>j</kbd> down</button>
+            <button type="button" data-key="space"><kbd>␣</kbd> <span id="space">check</span></button>
+            <button type="button" data-key="u" data-when="list"><kbd>u</kbd> undo</button>
+            <button type="button" data-key="t" data-when="list"><kbd>t</kbd> tags</button>
+            <button type="button" data-key="p" data-when="list"><kbd>p</kbd> priority</button>
+            <button type="button" data-key="D" data-when="list"><kbd>D</kbd> due</button>
+            <button type="button" data-key="c" data-when="filter" hidden><kbd>c</kbd> clear</button>
+            <button type="button" data-key="esc" data-when="filter" hidden><kbd>esc</kbd> done</button>
+            <button type="button" id="reset">Start over</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="term band" aria-labelledby="diff-title">
+        <div class="split">
+          <div>
+            <h2 id="diff-title">One box is one character.</h2>
+            <p>
+              Keep the list in your repository and review it like code. This is
+              the diff of what you checked above.
+            </p>
+            <p>
+              If another program changes the file before tdx saves, tdx stops and
+              lets you compare the two versions.
+            </p>
+          </div>
+          <div>
+            <pre id="diff" tabindex="0" aria-label="Git diff of your changes"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="paper band" aria-labelledby="write-title">
+        <div class="split">
+          <div>
+            <h2 id="write-title">Write it however you like.</h2>
+            <p>
+              Priorities, tags and dates are words in the line. Type them in
+              tdx, in your editor or on your phone, and press one key to see
+              only the tasks that match.
+            </p>
+          </div>
+          <table>
+            <thead>
+              <tr><th scope="col">In the file</th><th scope="col">In tdx</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>!p1</code></td><td><kbd>p</kbd> filters by priority</td></tr>
+              <tr><td><code>#api</code></td><td><kbd>t</kbd> filters by tag</td></tr>
+              <tr><td><code>@due(2027-01-15)</code></td><td><kbd>D</kbd> filters by due date</td></tr>
+              <tr><td><code>## Website</code></td><td><kbd>s</kbd> shows each section and its progress</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="seam" aria-labelledby="script-title">
+        <div class="paper">
+          <h2 id="script-title">Let a script check the box.</h2>
+          <p>
+            tdx also works as plain commands. Shell scripts and coding agents
+            can read the list as JSON and mark a task done, and an open tdx
+            shows the change.
+          </p>
+        </div>
+        <div class="term">
+          <pre tabindex="0" aria-label="Example commands"><span class="dim">$</span> tdx list --priority 1 --tag api
+  1. [ ] Fix login loop !p1 #api
+<span class="dim">$</span> tdx done 1
+done: Fix login loop !p1 #api
+<span class="dim">$</span> tdx list --json --status open | jq length
+5</pre>
+        </div>
+      </section>
+
+      <section class="band video paper" id="video" aria-labelledby="video-title">
+        <h2 id="video-title">See the real thing in 59 seconds.</h2>
+        <a class="poster" href="https://youtu.be/Z2-yN1zXzK4" data-count="video">
+          <span class="half one" aria-hidden="true"><span>- [<b>x</b>]</span></span>
+          <span class="half two" aria-hidden="true">[✓]</span>
+          <span class="play">Watch on YouTube</span>
+        </a>
+      </section>
+
+      <section class="band term" id="install" aria-labelledby="install-title">
+        <h2 id="install-title">Install tdx</h2>
+        <p>It is one file to run, with nothing else to set up.</p>
+        <div class="ways">
+          <div>
+            <h3>macOS and Linux with Homebrew</h3>
+            <div class="command">
+              <pre tabindex="0" aria-label="Homebrew command">brew install niklas-heer/tap/tdx</pre>
+              <button type="button" data-copy>Copy</button>
+            </div>
+          </div>
+          <div>
+            <h3>macOS and Linux without Homebrew</h3>
+            <div class="command">
+              <pre tabindex="0" aria-label="Install script command">curl -fsSL https://niklas-heer.github.io/tdx/install.sh | bash</pre>
+              <button type="button" data-copy>Copy</button>
+            </div>
+            <p>The script checks the download and installs to <code>~/.local/bin</code>.</p>
+          </div>
+          <div>
+            <h3>Windows</h3>
+            <p>
+              Download <code>tdx-windows-amd64.exe</code> from
+              <a href="https://github.com/niklas-heer/tdx/releases/latest" data-count="install">the latest release</a>.
+            </p>
+          </div>
+          <div>
+            <h3>Arch Linux, Omarchy, Nix or source</h3>
+            <p>
+              Follow
+              <a href="https://github.com/niklas-heer/tdx#installation" data-count="github">the steps in the README</a>.
+            </p>
+          </div>
+        </div>
+        <p class="after">
+          Then run <code>tdx todo.md</code> in any folder, and press <kbd>?</kbd> for help.
+          <a href="https://github.com/niklas-heer/tdx/releases/tag/v{{version}}" data-count="github">What’s new in {{version}}</a>
+        </p>
+        <p id="copied" class="sr" role="status"></p>
+      </section>
+    </main>
+
+    <footer class="paper">
+      <nav aria-label="Footer">
+        <a href="https://nheer.io/?v=1">More projects at nheer.io</a>
+        <a href="https://github.com/niklas-heer/tdx" data-count="github">GitHub</a>
+        <a href="https://github.com/niklas-heer/tdx/blob/main/LICENSE" data-count="github">MIT license</a>
+        <a href="https://nheer.com/imprint/">Imprint</a>
+      </nav>
+      <p>Built by <a href="https://nheer.com/">Niklas Heer</a>.</p>
+      <p>
+        This site keeps daily totals of seven things: page loads, the first
+        check, filter and undo in the list above, and clicks on install, GitHub
+        and video links. Copying an install command counts as install. Your
+        list stays in this tab. There are no cookies or visitor IDs, and Do Not
+        Track and Global Privacy Control turn counting off.
+      </p>
+    </footer>
+  </body>
+</html>

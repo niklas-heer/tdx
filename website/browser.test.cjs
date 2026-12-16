@@ -1,0 +1,305 @@
+// Run after 'mise run site'. Pass --live to check the deployed site, or
+// --shots DIR to save screenshots of the local one.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium, webkit } = require("playwright");
+
+const origin = "https://tdx.nheer.io";
+const root = path.join(__dirname, "../dist/website");
+const live = process.argv.includes("--live");
+const shots = process.argv.includes("--shots") ? process.argv[process.argv.indexOf("--shots") + 1] : null;
+const types = {
+  ".html": "text/html",
+  ".css": "text/css",
+  ".js": "text/javascript",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+};
+
+async function open(browser, options = {}, address = "/") {
+  const context = await browser.newContext({ reducedMotion: "reduce", ...options });
+  const page = await context.newPage();
+  page.errors = [];
+  page.on("pageerror", (e) => page.errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && page.errors.push(m.text()));
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    assert.equal(url.origin, origin);
+    assert.ok(!url.pathname.startsWith("/_events/"), "Browser tests must never send live counts");
+  });
+  if (!live) {
+    const policy = fs.readFileSync(path.join(root, "_headers"), "utf8").match(/Content-Security-Policy: (.*)/)[1];
+    await page.route(origin + "/**", (route) => {
+      const name = new URL(route.request().url()).pathname;
+      const file = path.join(root, name === "/" ? "index.html" : name);
+      return route.fulfill({
+        body: fs.readFileSync(file),
+        headers: { "content-type": types[path.extname(file)], "content-security-policy": policy },
+      });
+    });
+  }
+  if (options.before) await page.addInitScript(options.before, options.argument);
+  const response = await page.goto(origin + address);
+  assert.equal(response.status(), 200);
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+async function close(page) {
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+}
+const file = (page) => page.locator("#file .row").allTextContents();
+const list = (page) => page.locator("#screen [data-task]").allTextContents();
+const say = (page) => page.innerText("#say");
+// Playwright's screenshots in WebKit add a style that the page's policy refuses.
+const shot = async (page, name, options) =>
+  shots && !name.startsWith("safari") && page.screenshot({ path: path.join(shots, name + ".png"), ...options });
+
+async function keyboard(browser) {
+  const page = await open(browser, { viewport: { width: 1440, height: 900 } }, "/#demo");
+  await page.waitForFunction(() => document.activeElement.id === "terminal");
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await shot(page, "desktop-1");
+  const before = await file(page);
+  await page.keyboard.press("j");
+  assert.match(await page.locator("#announce").textContent(), /^Rotate keys, open, 2 of 8$/);
+  await page.keyboard.press("Space");
+  const after = await file(page);
+  assert.deepEqual(
+    after.filter((line, i) => line !== before[i]),
+    [before[4].replace("[ ]", "[x]")],
+  );
+  assert.equal(await page.evaluate(() => scrollY), 0, "Space does not scroll the page");
+  assert.match(await say(page), /^Saved\. Line 5, “Rotate keys”, has its x\.$/);
+  assert.equal(await page.innerText("#box"), "[✓]");
+  assert.deepEqual(await page.locator("#diff .red, #diff .green").allTextContents(), ["-" + before[4], "+" + after[4]]);
+  await shot(page, "desktop-2");
+
+  await page.keyboard.press("t");
+  await page.keyboard.press("j");
+  assert.equal(await page.locator("#announce").textContent(), "#release");
+  await shot(page, "desktop-3");
+  await page.keyboard.press("Enter");
+  assert.equal((await list(page)).length, 2);
+  assert.match(await page.innerText("#screen"), /🏷 {2}#release/u);
+  assert.match(await say(page), /^Showing 2 of 8 tasks/);
+  assert.deepEqual(await file(page), after, "A filter leaves the file alone");
+  for (const key of ["t", "c", "Escape"]) await page.keyboard.press(key);
+  assert.equal((await list(page)).length, 8);
+  await page.keyboard.press("u");
+  assert.deepEqual(await file(page), before);
+
+  await page.keyboard.press("n");
+  assert.match(await say(page), /^In tdx, n adds a task/);
+  await page.keyboard.press("?");
+  assert.match(await page.innerText("#screen"), /NAVIGATION/);
+  await page.keyboard.press("Escape");
+  // Leaving tdx and the terminal.
+  await page.keyboard.press("Escape");
+  assert.match(await say(page), /^You left tdx/);
+  await page.keyboard.press("Enter");
+  assert.equal((await list(page)).length, 8);
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), "k");
+  // A focused button keeps working from the keyboard, also when it is replaced.
+  await page.focus('[data-key="space"]');
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), "space");
+  assert.notDeepEqual(await file(page), before);
+  await page.focus('[data-key="t"]');
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "terminal");
+  await page.keyboard.press("Escape");
+  await page.click("#reset");
+  assert.deepEqual(await file(page), before);
+  await page.click("#big");
+  assert.match(await say(page), /“Fix login loop”, has its x/);
+  // Space held down checks the box once.
+  for (let n = 0; n < 3; n++) await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  assert.match(await say(page), /is open again/);
+  await close(page);
+}
+
+async function touch(browser, name, options) {
+  const page = await open(browser, { hasTouch: true, ...options }, "/#demo");
+  const before = await file(page);
+  const height = page.viewportSize().height;
+  const reach = await page.locator(".keys").boundingBox();
+  assert.ok(reach.y >= 0 && reach.y + reach.height <= height, "File, terminal and keys fit on the screen");
+  await page.locator('[data-task="4"]').tap();
+  assert.match(await say(page), /“New screenshots”, has its x/);
+  await page.locator('[data-key="p"]').tap();
+  await shot(page, name + "-1");
+  await page.locator('[data-option="0"]').tap();
+  assert.equal((await list(page)).length, 2);
+  await page.locator('[data-key="p"]').tap();
+  await page.locator('[data-key="c"]').tap();
+  await page.locator('[data-key="esc"]').tap();
+  await page.locator('[data-key="D"]').tap();
+  await page.locator('[data-key="j"]').tap();
+  await page.locator('[data-key="space"]').tap();
+  assert.equal((await list(page)).length, 1);
+  await page.locator('[data-key="u"]').tap();
+  assert.deepEqual(await file(page), before);
+  await page.locator("#reset").tap();
+  assert.equal((await list(page)).length, 8);
+  for (const button of await page.locator("button:visible").all())
+    assert.ok((await button.boundingBox()).height >= 40, "Touch targets are large enough");
+  await shot(page, name + "-2", { fullPage: true });
+  await close(page);
+}
+
+async function layout(browser) {
+  const page = await open(browser, { permissions: ["clipboard-read", "clipboard-write"] });
+  for (const width of [320, 360, 390, 640, 768, 960, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    for (const key of ["t", "Escape", "p", "Escape", "D", "Escape", "?", "Escape"]) {
+      await page.press("#terminal", key);
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const right = document.getElementById("screen").getBoundingClientRect().right + 2;
+          return [...document.querySelectorAll("#screen .row > :last-child, #over .row > :last-child")]
+            .filter((e) => e.getBoundingClientRect().right > right)
+            .map((e) => e.parentElement.textContent);
+        }),
+        [],
+        `Every terminal row ends in the terminal at ${width} after ${key}`,
+      );
+    }
+    assert.deepEqual(
+      await page.evaluate(() =>
+        [...document.querySelectorAll("h1, h2, p, table, .command, .keys, header, .poster")]
+          .filter((e) => !e.matches(".sr") && e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.className || e.textContent),
+      ),
+      [],
+      "Nothing is cut off at " + width,
+    );
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const keys = await page.locator(".keys").boundingBox();
+  assert.ok(keys.y + keys.height <= 720, "The whole demo fits on a laptop");
+
+  for (const button of await page.locator("[data-copy]").all()) {
+    await button.click();
+    const command = await button.locator("xpath=preceding-sibling::pre").textContent();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command);
+  }
+  const links = await page.locator("a").evaluateAll((all) => all.map((a) => a.href));
+  for (const link of ["https://nheer.io/?v=1", "https://youtu.be/Z2-yN1zXzK4", "https://github.com/niklas-heer/tdx"])
+    assert.ok(links.includes(link), link);
+  assert.ok(links.some((link) => /\/releases\/tag\/v\d+\.\d+\.\d+$/.test(link)));
+  assert.equal(await page.locator("link[rel=canonical]").getAttribute("href"), origin + "/");
+  await close(page);
+}
+
+async function accessibility(browser) {
+  const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+  for (const colorScheme of ["light", "dark"])
+    for (const width of [390, 1440]) {
+      const page = await open(browser, { colorScheme, viewport: { width, height: 900 } });
+      await page.evaluate(axe);
+      for (const keys of [[], ["Space"], ["p"], ["?"]]) {
+        for (const key of keys) await page.press("#terminal", key);
+        const { violations } = await page.evaluate(() => window.axe.run());
+        assert.deepEqual(
+          violations.flatMap((v) => v.nodes.map((n) => `${colorScheme} ${v.id}: ${n.target} ${n.failureSummary}`)),
+          [],
+        );
+        if (keys.includes("p")) await page.press("#terminal", "Escape");
+      }
+      await close(page);
+    }
+}
+
+// Emulate a visible visit offline. Every request fails, so this also checks
+// the demo during a counter outage and exactly what would leave the page.
+async function counters(browser) {
+  for (const mode of ["normal", "dnt", "gpc", "automated"]) {
+    const page = await open(browser, {
+      argument: mode,
+      before: (mode) => {
+        Object.defineProperties(navigator, {
+          webdriver: { value: mode === "automated" },
+          doNotTrack: { value: mode === "dnt" ? "1" : null },
+          globalPrivacyControl: { value: mode === "gpc" },
+        });
+        window.events = [];
+        window.fetch = async (path, init) => {
+          window.events.push([path, init]);
+          throw Error("offline");
+        };
+        navigator.clipboard.writeText = async () => {
+          throw Error("blocked");
+        };
+        document.addEventListener("click", (e) => {
+          if (e.target.closest('a[href^="https:"]')) e.preventDefault();
+        });
+      },
+    });
+    const names = () => page.evaluate(() => window.events.map(([path]) => path));
+    const sent = (list) => (mode === "normal" ? list.map((name) => "/_events/" + name) : []);
+    // Looking around, an empty undo and an unchanged filter are not counted.
+    for (const key of ["j", "u", "t", "Escape", "p", "c", "Escape", "?", "Escape", "n"]) await page.press("#terminal", key);
+    assert.deepEqual(await names(), sent(["view"]));
+    for (let n = 0; n < 2; n++)
+      for (const key of ["Space", "t", "Space", "u"]) await page.press("#terminal", key);
+    for (const button of await page.locator("[data-copy]").all()) await button.click();
+    assert.equal(
+      await page.evaluate(() => getSelection().toString()),
+      "curl -fsSL https://niklas-heer.github.io/tdx/install.sh | bash",
+    );
+    for (const kind of ["install", "github", "video"])
+      for (const link of await page.locator(`[data-count="${kind}"]`).all()) await link.click();
+    const all = ["view", "toggle", "filter", "undo", "install", "github", "video"];
+    assert.deepEqual(await names(), sent(all));
+    for (const [, init] of await page.evaluate(() => window.events))
+      assert.deepEqual(init, {
+        method: "POST",
+        headers: { "X-Site-Event": "1" },
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+        keepalive: true,
+      });
+    await close(page);
+  }
+}
+
+(async () => {
+  if (shots) fs.mkdirSync(shots, { recursive: true });
+  const browser = await chromium.launch();
+  try {
+    await keyboard(browser);
+    await touch(browser, "phone", { viewport: { width: 390, height: 740 }, isMobile: true });
+    await layout(browser);
+    await accessibility(browser);
+    // Only the local tests emulate visitors with counting enabled.
+    if (live) {
+      const page = await open(browser);
+      assert.equal((await page.request.get(origin + "/missing-check/")).status(), 404);
+      await close(page);
+    } else await counters(browser);
+  } finally {
+    await browser.close();
+  }
+  // Safari's engine, when Playwright has it.
+  if (fs.existsSync(webkit.executablePath())) {
+    const safari = await webkit.launch();
+    try {
+      await touch(safari, "safari", { viewport: { width: 390, height: 740 }, isMobile: true });
+    } finally {
+      await safari.close();
+    }
+  } else console.log("Skipped WebKit: it is not installed.");
+  console.log("Keyboard, touch, layout and accessibility passed", live ? origin : "locally");
+  console.log(live ? "Live 404 passed. No counts sent." : "Counter checks passed.");
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

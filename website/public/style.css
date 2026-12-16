@@ -1,0 +1,710 @@
+/* Two materials: the file is paper, tdx and the shell are a terminal. Violet
+   belongs to checked boxes and the things you press. */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --paper: #f2efe8;
+  --ink: #20222c;
+  --soft: #5c5f6e;
+  --line: #cfcabd;
+  --violet: #6a3fd0;
+  --on-violet: #fff;
+  --band: #e4dcf5;
+  --here: #e8e4da;
+  /* tdx's default theme, tokyo-night. Dim is lighter than tdx's #565f89, so
+     that small text on this page reaches a contrast of 4.5. */
+  --term: #10111a;
+  --text: #c0caf5;
+  --dim: #757eac;
+  --blue: #7aa2f7;
+  --checked: #bb9af7;
+  --gutter: clamp(1rem, 3.2vw, 3rem);
+  --row: 1.625rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #20222c;
+    --ink: #f2efe8;
+    --soft: #a6a9b8;
+    --line: #454859;
+    --violet: #bb9af7;
+    --on-violet: #10111a;
+    --band: #3a3454;
+    --here: #2a2d3a;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--term);
+  color: var(--ink);
+  font: 400 1rem/1.625 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-ligatures: none;
+}
+h1,
+h2,
+h3,
+p,
+pre {
+  margin: 0;
+}
+p {
+  text-wrap: pretty;
+}
+h1,
+h2 {
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(2.1rem, 4.3vw, 4rem);
+}
+h2 {
+  font-size: clamp(1.65rem, 2.8vw, 2.5rem);
+}
+h3 {
+  font-size: 1rem;
+}
+pre,
+code,
+kbd {
+  font: inherit;
+}
+kbd {
+  display: inline-block;
+  min-width: 1.75em;
+  padding: 0 0.4em;
+  border: 1px solid currentColor;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  line-height: 1.4;
+  text-align: center;
+}
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+a:hover {
+  color: var(--violet);
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--violet);
+  outline-offset: 3px;
+}
+.paper {
+  background: var(--paper);
+  color: var(--ink);
+}
+.term {
+  --violet: var(--checked);
+  --on-violet: #10111a;
+  --line: #3b4261;
+  background: var(--term);
+  color: var(--text);
+}
+.button {
+  padding: 0.35rem 0.9rem;
+  border-radius: 4px;
+  background: var(--violet);
+  color: var(--on-violet);
+  text-decoration: none;
+}
+.button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.sr,
+.skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip:focus {
+  position: absolute;
+  z-index: 3;
+  padding: 0.5rem 1rem;
+  background: var(--violet);
+  color: var(--on-violet);
+}
+[hidden] {
+  display: none !important;
+}
+
+/* The stage: headline over the file, the big box over the terminal. */
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.intro,
+.file,
+.app {
+  padding-inline: var(--gutter);
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-block: 1.1rem;
+}
+header nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.4rem;
+  font-size: 0.9375rem;
+}
+.brand {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+.pitch {
+  display: grid;
+  gap: 1.1rem;
+  padding-block: 1.4rem 2rem;
+}
+.pitch p {
+  max-width: 36rem;
+}
+.pitch code {
+  color: var(--violet);
+  font-weight: 700;
+}
+#big {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 0.2rem;
+  width: 100%;
+  height: 100%;
+  padding: 1rem var(--gutter);
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: start;
+}
+#big:focus-visible {
+  outline-offset: -6px;
+}
+#box {
+  color: var(--dim);
+  font-size: clamp(5.5rem, 15vw, 14rem);
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  margin-inline-start: -0.16em;
+  white-space: pre;
+}
+#box.done {
+  color: var(--checked);
+}
+#big:not(:disabled):hover #box {
+  color: var(--checked);
+}
+#big:disabled {
+  cursor: default;
+}
+.file {
+  padding-block: 0.75rem 1.25rem;
+  scroll-margin-top: 0;
+}
+.name {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: var(--row);
+}
+#file,
+#screen,
+#over {
+  font-size: 0.9375rem;
+  line-height: var(--row);
+}
+#file {
+  min-height: calc(13 * var(--row));
+  margin-inline: -0.5rem;
+  overflow-x: auto;
+}
+#file .row {
+  min-width: max-content;
+  height: var(--row);
+  padding-inline: 0.5rem;
+}
+#file .heading,
+#file .x {
+  font-weight: 700;
+}
+#file .x {
+  color: var(--violet);
+}
+#file .here {
+  background: var(--here);
+}
+#file .changed {
+  background: var(--band);
+}
+#say {
+  min-height: calc(2 * 1.5em);
+  margin-top: 0.75rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.app {
+  padding-block: 0.75rem 1.5rem;
+}
+#terminal {
+  position: relative;
+  border-radius: 2px;
+  cursor: default;
+}
+#terminal:focus {
+  outline: 2px solid var(--checked);
+  outline-offset: 0.5rem;
+}
+#screen {
+  min-height: calc(16 * var(--row));
+  overflow: hidden;
+}
+#screen .row,
+#over .row {
+  height: var(--row);
+  white-space: pre;
+}
+#over {
+  position: absolute;
+  top: calc(var(--at, 0) * var(--row));
+  left: 0;
+  background: var(--term);
+}
+[data-task],
+[data-option] {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  [data-task]:hover,
+  [data-option]:hover {
+    background: #1c1e2c;
+  }
+}
+.term .dim {
+  color: var(--dim);
+}
+.term .blue {
+  color: var(--blue);
+}
+.term .violet {
+  color: var(--checked);
+}
+.term .tag {
+  color: #e0af68;
+}
+.term .red {
+  color: #f7768e;
+}
+.term .green {
+  color: #c3e88d;
+}
+.term .cyan {
+  color: #7dcfff;
+}
+#screen .red,
+#over .red,
+#screen .cyan,
+.term .bold {
+  font-weight: 700;
+}
+.term .chip {
+  background: #3b4261;
+  color: var(--text);
+}
+.cursor {
+  background: var(--text);
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+  font-size: 0.875rem;
+}
+.keys button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0 0.7rem 0 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: #1e2030;
+  color: var(--text);
+  touch-action: manipulation;
+}
+.keys button:hover {
+  background: #3b4261;
+}
+.keys button:active kbd {
+  border-bottom-width: 1px;
+  translate: 0 2px;
+}
+.keys kbd {
+  border-color: var(--dim);
+}
+#reset {
+  padding-inline: 0.8rem;
+  background: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* The rest of the page keeps the seam where the stage has it. */
+.band {
+  padding: clamp(3.5rem, 7vw, 6.5rem) var(--gutter);
+}
+.split,
+.seam > div,
+.split > div:first-child {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+}
+.split > *,
+.seam > * {
+  min-width: 0;
+}
+.split p,
+.seam p {
+  max-width: 36rem;
+}
+#diff {
+  min-height: calc(12 * var(--row));
+  overflow-x: auto;
+  font-size: 0.9375rem;
+  line-height: var(--row);
+}
+#diff .row {
+  min-width: max-content;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  align-self: start;
+}
+th {
+  color: var(--soft);
+  font-weight: 400;
+  text-align: start;
+}
+th,
+td {
+  padding: 0.65rem 1rem 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+td:first-child {
+  white-space: nowrap;
+  font-weight: 700;
+}
+.seam > div {
+  padding: clamp(3rem, 6vw, 5.5rem) var(--gutter);
+}
+.seam pre {
+  align-self: center;
+  overflow-x: auto;
+}
+.video {
+  display: grid;
+  gap: 2rem;
+}
+.poster {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  color: #20222c;
+  font-size: clamp(2.6rem, 11vw, 10rem);
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  text-decoration: none;
+  white-space: pre;
+}
+.poster:hover {
+  color: #20222c;
+}
+.half {
+  display: grid;
+  place-items: center;
+  padding-block: 0.7em 0.95em;
+}
+.one {
+  background: #e4dcf5;
+}
+.one b {
+  color: #6a3fd0;
+}
+.two {
+  background: #10111a;
+  color: #bb9af7;
+}
+.play {
+  position: absolute;
+  inset: auto auto 1.5rem 1.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  background: #6a3fd0;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.625;
+}
+.poster:hover .play {
+  background: #20222c;
+}
+#install {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem var(--gutter);
+  margin-block: 1.5rem;
+}
+.ways > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.command {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.command pre {
+  flex: 1;
+  min-width: 0;
+  padding: 0.7rem 0.9rem;
+  overflow-x: auto;
+}
+.command button {
+  min-width: 5.5rem;
+  padding-inline: 0.9rem;
+  border: 0;
+  border-radius: 0 3px 3px 0;
+  background: var(--checked);
+  color: #10111a;
+}
+.command button:hover {
+  background: var(--text);
+}
+.after a {
+  margin-inline-start: 0.5rem;
+}
+footer {
+  display: grid;
+  gap: 1rem;
+  padding: 2.5rem var(--gutter) 3rem;
+  font-size: 0.9375rem;
+}
+footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+}
+footer p {
+  max-width: 46rem;
+  color: var(--soft);
+}
+.missing {
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+  min-height: 100vh;
+  padding: var(--gutter);
+}
+
+@media (min-width: 60rem) {
+  .stage,
+  .split,
+  .seam {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .stage {
+    grid-template-rows: minmax(min(20rem, 40vh), auto) auto;
+  }
+  .split {
+    column-gap: calc(2 * var(--gutter));
+  }
+  /* The demo starts at the top of the page here. */
+  #demo {
+    scroll-margin-top: 100vh;
+  }
+  .ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Laptops: keep the file, the terminal and the keys on one screen. */
+@media (min-width: 60rem) and (max-height: 52rem) {
+  :root {
+    --row: 1.3rem;
+  }
+  h1 {
+    font-size: 2.5rem;
+  }
+  .stage {
+    grid-template-rows: minmax(12rem, auto) auto;
+  }
+  header {
+    padding-block: 0.7rem;
+  }
+  .pitch {
+    gap: 0.6rem;
+    padding-block: 0.2rem 0.8rem;
+  }
+  #box {
+    font-size: 8rem;
+  }
+  #file,
+  #screen,
+  #over {
+    font-size: 0.875rem;
+  }
+  .app {
+    padding-bottom: 0.9rem;
+  }
+  .keys button {
+    min-height: 2.25rem;
+  }
+}
+@media (max-width: 59.99rem) {
+  :root {
+    --row: 1.2rem;
+  }
+  #file,
+  #screen,
+  #over,
+  #diff,
+  .seam pre,
+  .command pre {
+    font-size: 0.8125rem;
+  }
+  #screen {
+    min-height: calc(13 * var(--row));
+  }
+  .echo {
+    display: none;
+  }
+  .pitch {
+    padding-block: 0.8rem 1.2rem;
+  }
+  .file {
+    padding-block: 0.5rem 0.75rem;
+  }
+  #say {
+    margin-top: 0.4rem;
+    font-size: 0.8125rem;
+  }
+  #terminal:focus {
+    outline-offset: 0.3rem;
+  }
+  .keys {
+    gap: 0.4rem;
+    margin-top: 0.9rem;
+    font-size: 0.8125rem;
+  }
+}
+@media (max-width: 40rem) {
+  .play {
+    position: static;
+    grid-column: 1 / -1;
+    border-radius: 0;
+    text-align: center;
+  }
+  .half {
+    padding-block: 0.6em;
+  }
+  .keys {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    font-size: 0.75rem;
+  }
+  .keys button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    min-height: 3.1rem;
+    padding: 0.25rem 0;
+    line-height: 1.3;
+  }
+}
+@media (max-width: 30rem) {
+  header nav {
+    gap: 0.4rem 0.9rem;
+    font-size: 0.8125rem;
+  }
+  .button {
+    padding-inline: 0.6rem;
+  }
+}
+
+/* Motion only answers a key: the mark settles into its box. */
+@media (prefers-reduced-motion: no-preference) {
+  #box.done {
+    animation: settle 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform-origin: 0 60%;
+  }
+  @keyframes settle {
+    from {
+      scale: 1.12;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+@media (forced-colors: active) {
+  .keys button,
+  .button,
+  .play {
+    border: 1px solid;
+  }
+}

@@ -7,6 +7,8 @@
 
 **Your todos, in markdown, done fast.**
 
+**[Try tdx in your browser](https://tdx.nheer.io/#demo)**: check a task and watch the Markdown file change.
+
 **[Watch the 59-second film](https://youtu.be/Z2-yN1zXzK4)** on YouTube: one Markdown file, one key, one box checked.
 
 <p align="center">

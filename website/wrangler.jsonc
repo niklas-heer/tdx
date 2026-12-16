@@ -1,0 +1,12 @@
+{
+  "name": "tdx",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "main": "worker.mjs",
+  "routes": [{ "pattern": "tdx.nheer.io", "custom_domain": true }],
+  "ratelimits": [
+    { "name": "EVENT_LIMIT", "namespace_id": "16122041", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "assets": { "directory": "../dist/website", "run_worker_first": ["/_events/*"], "not_found_handling": "404-page" }
+}

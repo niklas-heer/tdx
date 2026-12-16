@@ -229,3 +229,17 @@ python3 -m venv "$visual_test_env"
 "$visual_test_env/bin/python" -m pip install pyte==0.8.2 wcwidth==0.8.3
 "$visual_test_env/bin/python" scripts/visual-pty.py "$@"
 '''
+
+[tasks.site]
+description = "Build the website in dist/website (Node.js 22+)"
+run = "node website/build.mjs"
+
+[tasks."test:site"]
+description = "Test the website's demo, counting and browser behavior (setup in website/README.md)"
+depends = ["site"]
+run = ["node --test website/unit.test.mjs", "node website/browser.test.cjs"]
+
+[tasks.deploy-site]
+description = "Publish tdx.nheer.io with Cloudflare Wrangler (needs COUNTER_SERVICE)"
+depends = ["site"]
+run = ["node website/config.mjs", "npx --yes wrangler@4.171.0 deploy --config website/.wrangler/production.json"]
