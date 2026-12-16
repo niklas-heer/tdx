@@ -42,29 +42,37 @@ func taskViewport(content string, anchor, height int) string {
 // side with hidden lines gets its indicator row; a side without one does not
 // give up a row.
 func viewport(lines []string, anchor, height int, above, below string) []string {
-	if len(lines) <= height {
-		return lines
+	start, end := viewportBounds(len(lines), anchor, height)
+	if height < 3 || len(lines) <= height {
+		return lines[start:end]
 	}
-	anchor = min(max(0, anchor), len(lines)-1)
-	window := func(rows int) int { return min(max(0, anchor-rows/2), len(lines)-rows) }
-	if height < 3 {
-		start := window(height)
-		return lines[start : start+height]
-	}
-	rows := height - 1
-	start := window(rows)
-	if start > 0 && start+rows < len(lines) {
-		rows--
-		start = window(rows)
-	}
-	visible := append([]string(nil), lines[start:start+rows]...)
+	visible := make([]string, 0, height)
 	if start > 0 {
-		visible = append([]string{above}, visible...)
+		visible = append(visible, above)
 	}
-	if start+rows < len(lines) {
+	visible = append(visible, lines[start:end]...)
+	if end < len(lines) {
 		visible = append(visible, below)
 	}
 	return visible
+}
+
+// viewportBounds also lets menus skip formatting off-screen options.
+func viewportBounds(total, anchor, height int) (int, int) {
+	if total <= height {
+		return 0, total
+	}
+	anchor = min(max(0, anchor), total-1)
+	window := func(rows int) int { return min(max(0, anchor-rows/2), total-rows) }
+	rows := height
+	if height >= 3 {
+		rows--
+		if start := window(rows); start > 0 && start+rows < total {
+			rows--
+		}
+	}
+	start := window(rows)
+	return start, start + rows
 }
 
 // renderEditorLine keeps the cursor visible both in wrapped text and when
