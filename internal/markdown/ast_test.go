@@ -296,6 +296,7 @@ func TestTodoTitleJoinsLines(t *testing.T) {
 		{"foo\n  bar", "foo bar"},
 		{"foo  \n  bar", "foo bar"},
 		{"foo\\\n  bar", "foo bar"},
+		{"foo \\\n  bar", "foo bar"},
 		{"**foo**\\\n  bar", "**foo** bar"},
 		{"foo\\\\\n  bar", "foo\\\\ bar"},
 		{"`foo\n  bar`", "`foo bar`"},

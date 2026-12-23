@@ -262,7 +262,7 @@ func (doc *ASTDocument) TodoTitle(index int) (string, error) {
 		for _, stop := range breaks {
 			if segment.Start <= stop && stop < segment.Stop {
 				text := segment.WithStop(stop)
-				line = string(text.Value(doc.Source))
+				line = strings.TrimRight(string(text.Value(doc.Source)), " \t")
 			}
 		}
 		lines[i] = strings.TrimLeft(line, " \t")
