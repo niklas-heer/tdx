@@ -289,6 +289,27 @@ func TestTodoTitleKeepsInlineMarkdown(t *testing.T) {
 	}
 }
 
+// A title that spans lines is edited as one line. The line breaks become spaces;
+// everything else must stay as it was.
+func TestTodoTitleJoinsLines(t *testing.T) {
+	for _, tt := range []struct{ lines, want string }{
+		{"foo\n  bar", "foo bar"},
+		{"foo  \n  bar", "foo bar"},
+		{"foo\\\n  bar", "foo bar"},
+		{"**foo**\\\n  bar", "**foo** bar"},
+		{"foo\\\\\n  bar", "foo\\\\ bar"},
+		{"`foo\n  bar`", "`foo bar`"},
+		{"`foo  \n  bar`", "`foo   bar`"},
+		{"`foo\\\n  bar`", "`foo\\ bar`"},
+		{"`foo  \r\n  bar`\\\r\n  baz", "`foo   bar` baz"},
+	} {
+		fm := ParseMarkdown("- [ ] " + tt.lines + " end\n")
+		if got := fm.TodoTitle(0); got != tt.want+" end" {
+			t.Errorf("TodoTitle of %q = %q, want %q", tt.lines, got, tt.want+" end")
+		}
+	}
+}
+
 // UpdateTodoItem replaces only the title paragraph, so "unchanged" must mean
 // the title is unchanged, not the item's combined text.
 func TestUpdateTodoItemComparesWithTitle(t *testing.T) {

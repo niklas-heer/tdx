@@ -246,10 +246,26 @@ func (doc *ASTDocument) TodoTitle(index int) (string, error) {
 	if !doc.sourceValid || container == nil || container.Lines().Len() == 0 {
 		return "", fmt.Errorf("task text source location unavailable")
 	}
+	// Where the text before each Markdown line break ends. A newline without one,
+	// as in a code span, keeps the spaces and the backslash in front of it.
+	var breaks []int
+	_ = ast.Walk(container, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if text, ok := n.(*ast.Text); ok && entering && (text.SoftLineBreak() || text.HardLineBreak()) {
+			breaks = append(breaks, text.Segment.Stop)
+		}
+		return ast.WalkContinue, nil
+	})
 	lines := make([]string, container.Lines().Len())
 	for i := range lines {
 		segment := container.Lines().At(i)
-		lines[i] = strings.TrimSpace(string(segment.Value(doc.Source)))
+		line := strings.TrimRight(string(segment.Value(doc.Source)), "\r\n")
+		for _, stop := range breaks {
+			if segment.Start <= stop && stop < segment.Stop {
+				text := segment.WithStop(stop)
+				line = string(text.Value(doc.Source))
+			}
+		}
+		lines[i] = strings.TrimLeft(line, " \t")
 	}
 	// The first line starts with the three-byte checkbox.
 	return strings.TrimSpace(strings.Join(lines, " ")[3:]), nil
