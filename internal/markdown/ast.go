@@ -233,21 +233,42 @@ func (doc *ASTDocument) extractTodoText(listItem ast.Node, checkbox ast.Node) st
 	return strings.TrimSpace(buf.String())
 }
 
-// TodoTitle returns the text of the paragraph holding the task's checkbox: the
-// part UpdateTodoText replaces. Todo.Text also includes the item's later
-// blocks, such as an indented notes paragraph.
+// TodoTitle returns the Markdown source of the paragraph holding the task's
+// checkbox: the part UpdateTodoText replaces. Todo.Text drops emphasis and image
+// markers, so editing it would drop them from the file. It also includes the
+// item's later blocks, such as an indented notes paragraph.
 func (doc *ASTDocument) TodoTitle(index int) (string, error) {
 	node, err := doc.FindTodoNode(index)
 	if err != nil {
 		return "", err
 	}
 	container := node.CheckBox.Parent()
-	if container == nil {
+	if !doc.sourceValid || container == nil || container.Lines().Len() == 0 {
 		return "", fmt.Errorf("task text source location unavailable")
 	}
-	var buf bytes.Buffer
-	doc.writeBlockText(&buf, container, node.CheckBox)
-	return strings.TrimSpace(buf.String()), nil
+	// Where the text before each Markdown line break ends. A newline without one,
+	// as in a code span, keeps the spaces and the backslash in front of it.
+	var breaks []int
+	_ = ast.Walk(container, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if text, ok := n.(*ast.Text); ok && entering && (text.SoftLineBreak() || text.HardLineBreak()) {
+			breaks = append(breaks, text.Segment.Stop)
+		}
+		return ast.WalkContinue, nil
+	})
+	lines := make([]string, container.Lines().Len())
+	for i := range lines {
+		segment := container.Lines().At(i)
+		line := strings.TrimRight(string(segment.Value(doc.Source)), "\r\n")
+		for _, stop := range breaks {
+			if segment.Start <= stop && stop < segment.Stop {
+				text := segment.WithStop(stop)
+				line = strings.TrimRight(string(text.Value(doc.Source)), " \t")
+			}
+		}
+		lines[i] = strings.TrimLeft(line, " \t")
+	}
+	// The first line starts with the three-byte checkbox.
+	return strings.TrimSpace(strings.Join(lines, " ")[3:]), nil
 }
 
 // writeBlockText appends the text of one block of a task, skipping its

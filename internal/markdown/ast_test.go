@@ -265,6 +265,52 @@ func TestTodoTitleExcludesFollowingBlocks(t *testing.T) {
 	}
 }
 
+// The TUI edits the title it gets from TodoTitle and saves the result, so any
+// Markdown missing from the title is lost from the file.
+func TestTodoTitleKeepsInlineMarkdown(t *testing.T) {
+	for _, line := range []string{
+		"Ship **v2** todday",
+		"Drop ~~old~~ plan todday",
+		"Read [`config.go`](https://example.com/c) todday",
+		`Read [the guide](https://example.com/g "Guide") todday`,
+		"Read [the guide][g] todday",
+		"See ![logo](logo.png) todday",
+	} {
+		source := "# Todos\n\n- [ ] " + line + "\n\n[g]: https://example.com/g\n"
+		fm := ParseMarkdown(source)
+		edited := strings.Replace(fm.TodoTitle(0), "todday", "today", 1)
+		if err := fm.UpdateTodoItem(0, edited, false); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Replace(source, "todday", "today", 1)
+		if got := SerializeMarkdown(fm); got != want {
+			t.Errorf("fixing a typo changed more than the typo:\n got %q\nwant %q", got, want)
+		}
+	}
+}
+
+// A title that spans lines is edited as one line. The line breaks become spaces;
+// everything else must stay as it was.
+func TestTodoTitleJoinsLines(t *testing.T) {
+	for _, tt := range []struct{ lines, want string }{
+		{"foo\n  bar", "foo bar"},
+		{"foo  \n  bar", "foo bar"},
+		{"foo\\\n  bar", "foo bar"},
+		{"foo \\\n  bar", "foo bar"},
+		{"**foo**\\\n  bar", "**foo** bar"},
+		{"foo\\\\\n  bar", "foo\\\\ bar"},
+		{"`foo\n  bar`", "`foo bar`"},
+		{"`foo  \n  bar`", "`foo   bar`"},
+		{"`foo\\\n  bar`", "`foo\\ bar`"},
+		{"`foo  \r\n  bar`\\\r\n  baz", "`foo   bar` baz"},
+	} {
+		fm := ParseMarkdown("- [ ] " + tt.lines + " end\n")
+		if got := fm.TodoTitle(0); got != tt.want+" end" {
+			t.Errorf("TodoTitle of %q = %q, want %q", tt.lines, got, tt.want+" end")
+		}
+	}
+}
+
 // UpdateTodoItem replaces only the title paragraph, so "unchanged" must mean
 // the title is unchanged, not the item's combined text.
 func TestUpdateTodoItemComparesWithTitle(t *testing.T) {
