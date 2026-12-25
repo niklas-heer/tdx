@@ -54,6 +54,12 @@ While focused, **n** adds a task after the selection; in an empty section it cre
 
 Section editing uses the same guarded saves and version history as task editing. Read-only files support section browsing and focus without permitting heading edits.
 
+### What's new in 0.15.5
+
+[Release notes and upgrade instructions](docs/releases/0.15.5.md) · [Download v0.15.5](https://github.com/niklas-heer/tdx/releases/tag/v0.15.5)
+
+- Editing a task with `e` keeps its bold text, links, images and code. Before, saving an edit removed the Markdown from the file.
+
 ### What's new in 0.15.4
 
 [Release notes and upgrade instructions](docs/releases/0.15.4.md) · [Download v0.15.4](https://github.com/niklas-heer/tdx/releases/tag/v0.15.4)
