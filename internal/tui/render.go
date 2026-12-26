@@ -8,6 +8,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
+	"github.com/niklas-heer/tdx/internal/markdown"
 	"github.com/niklas-heer/tdx/internal/util"
 )
 
@@ -323,18 +324,15 @@ func ColorizeDueDates(text string, urgentStyle, soonStyle, futureStyle func(stri
 		}
 
 		dateStr := submatch[1]
-		dueDate, err := time.Parse("2006-01-02", dateStr)
+		dueDate, err := time.ParseInLocation("2006-01-02", dateStr, time.Local)
 		if err != nil {
 			return match
 		}
 
-		today := time.Now().Truncate(24 * time.Hour)
-		dueDay := dueDate.Truncate(24 * time.Hour)
-
-		if dueDay.Before(today) || dueDay.Equal(today) {
+		if markdown.IsOverdue(&dueDate) || markdown.IsDueToday(&dueDate) {
 			// Overdue or due today
 			return urgentStyle(match)
-		} else if dueDay.Before(today.AddDate(0, 0, 4)) {
+		} else if markdown.IsDueSoon(&dueDate, 3) {
 			// Due soon (within 3 days)
 			return soonStyle(match)
 		} else {

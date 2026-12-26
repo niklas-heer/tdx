@@ -3,7 +3,26 @@ package tui
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+func TestColorizeDueDatesLocalDay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// The clock starts at midnight UTC on January 1, still December 31 locally.
+		original := time.Local
+		time.Local = time.FixedZone("CST", -6*60*60)
+		defer func() { time.Local = original }()
+
+		urgent := func(string) string { return "urgent" }
+		soon := func(string) string { return "soon" }
+		future := func(string) string { return "future" }
+		text := "@due(1999-12-31) @due(2000-01-01) @due(2000-01-03) @due(2000-01-04)"
+		if got := ColorizeDueDates(text, urgent, soon, future); got != "urgent soon soon future" {
+			t.Errorf("unexpected local due date colors: %s", got)
+		}
+	})
+}
 
 // TestRenderInlineCode_Links tests that markdown links are properly rendered
 func TestRenderInlineCode_Links(t *testing.T) {
