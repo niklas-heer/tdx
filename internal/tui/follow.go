@@ -146,14 +146,17 @@ func matchOutlines(old, next *outline) *outlineMatch {
 	m.budget = maxComparisons
 	m.pair(0, 0)
 	m.pairEqual(0)
-	// Then the best evidence first: an extended text in the same place, a text
-	// that exists only once, a similar text in the same place, an equal text
-	// elsewhere, and last the place alone.
-	m.pairEdited(0.8)
+	// Then the best evidence first: a task that moved with its subtasks, a new
+	// but very similar text in the same place, a text that exists only once, the
+	// subtasks below, a similar text in the same place, an equal text elsewhere,
+	// and last the place alone.
+	m.pairMovedTrees()
+	m.pairEdited(0.8, true)
 	m.pairMoved(true)
-	m.pairEdited(0.5)
+	m.pairParents()
+	m.pairEdited(0.5, false)
 	m.pairMoved(false)
-	m.pairEdited(0)
+	m.pairEdited(0, false)
 	return m
 }
 
@@ -298,6 +301,59 @@ func commonOrder(n, k int, equal func(i, j int) bool) (pairs [][2]int) {
 	return nil
 }
 
+// pairMovedTrees pairs nodes that went to another parent with everything below
+// them, if nothing else in either version looks the same.
+func (m *outlineMatch) pairMovedTrees() {
+	find := func(o *outline, trees []int) map[int]int {
+		found := map[int]int{}
+		for i, node := range o.nodes {
+			if len(node.children) == 0 {
+				continue
+			}
+			if _, twice := found[trees[i]]; twice {
+				found[trees[i]] = -1
+			} else {
+				found[trees[i]] = i
+			}
+		}
+		return found
+	}
+	before, after := find(m.old, m.oldTree), find(m.next, m.newTree)
+	for i, tree := range m.oldTree { // Parents come first.
+		next, ok := after[tree]
+		if ok && next >= 0 && before[tree] == i && m.toNext[i] < 0 && m.toOld[next] < 0 {
+			m.pair(i, next)
+			m.pairEqual(i)
+		}
+	}
+}
+
+// pairParents pairs nodes whose children all went to the same new parent.
+func (m *outlineMatch) pairParents() {
+	for i := len(m.old.nodes) - 1; i > 0; i-- { // Children come first.
+		node := m.old.nodes[i]
+		if m.toNext[i] >= 0 || len(node.children) == 0 {
+			continue
+		}
+		next := -1
+		for n, child := range node.children {
+			parent := -1
+			if at := m.toNext[child]; at >= 0 {
+				parent = m.next.nodes[at].parent
+			}
+			if n > 0 && parent != next || parent <= 0 {
+				next = -1
+				break
+			}
+			next = parent
+		}
+		if next > 0 && m.toOld[next] < 0 && m.next.nodes[next].heading == node.heading {
+			m.pair(i, next)
+			m.pairEqual(i)
+		}
+	}
+}
+
 // pairMoved pairs nodes that went to another parent. Their text must occur just
 // once in each version, or once among the nodes without a partner.
 func (m *outlineMatch) pairMoved(unique bool) {
@@ -331,8 +387,15 @@ func (m *outlineMatch) pairMoved(unique bool) {
 
 // pairEdited pairs siblings whose text changed, the most alike first, if they
 // are at least so alike. For 0, it pairs the others in order if as many went as
-// came. Both must be next to the same neighbour.
-func (m *outlineMatch) pairEdited(alike float64) {
+// came. Both must be next to the same neighbour. With fresh, the new text must
+// not have been in the file before, or it is another task that moved.
+func (m *outlineMatch) pairEdited(alike float64, fresh bool) {
+	known := map[int]bool{}
+	if fresh {
+		for _, text := range m.oldText {
+			known[text] = true
+		}
+	}
 	type candidate struct {
 		a, b  int
 		score float64
@@ -357,7 +420,7 @@ func (m *outlineMatch) pairEdited(alike float64) {
 			m.budget -= len(before) * len(after)
 			for _, a := range before {
 				for _, b := range after {
-					if !samePlace(a, b) {
+					if known[m.newText[b]] || !samePlace(a, b) {
 						continue
 					}
 					if score := m.likeness(a, b); score >= alike {

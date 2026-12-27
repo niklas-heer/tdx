@@ -170,6 +170,13 @@ func TestReloadKeepsEqualTasksApart(t *testing.T) {
 			"- [ ] New\n- [ ] Home\n  - [ ] Pay\n- [ ] Work\n  - [ ] Pay Friday\n", 3, 4},
 		"renamed and added elsewhere": {"# Work\n\n- [ ] Start\n- [ ] Pay\n- [ ] End\n\n# Home\n\n- [ ] Walk\n",
 			"# Work\n\n- [ ] Start\n- [ ] Pay Friday\n- [ ] End\n\n# Home\n\n- [ ] Walk\n- [x] Pay\n", 1, 1},
+		"parents swapped": {"# A\n\n- [ ] Review 117\n  - [ ] db\n\n# B\n\n- [ ] Review 118\n  - [ ] ui\n",
+			"# A\n\n- [ ] Review 118\n  - [ ] ui\n\n# B\n\n- [ ] Review 117\n  - [ ] db\n", 0, 2},
+		"tasks swapped": {"# A\n\n- [ ] Review 117\n\n# B\n\n- [ ] Review 118\n", "# A\n\n- [ ] Review 118\n\n# B\n\n- [ ] Review 117\n", 0, 1},
+		"moved with subtasks": {"# A\n\n- [ ] Pay\n  - [ ] rent\n\n# B\n\n- [ ] z\n",
+			"# A\n\n- [ ] Pay Bob\n\n# B\n\n- [ ] z\n- [ ] Pay\n  - [ ] rent\n", 0, 2},
+		"renamed and moved with subtasks": {"# A\n\n- [ ] x\n\n# B\n\n- [ ] Pay\n  - [ ] rent\n- [ ] z\n",
+			"# A\n\n- [ ] Pay Friday\n  - [ ] rent\n- [ ] x\n\n# B\n\n- [ ] z\n", 1, 0},
 		"large list with equal tasks":  {"- [ ] Start\n" + many + many + "- [ ] End\n", "- [ ] Begin\n" + many + many + "- [ ] End\n- [ ] Added\n", 105, 105},
 		"first of two equal deleted":   {"- [x] Pay\n- [ ] Pay\n", "- [ ] Pay\n", 1, 0},
 		"equal parents":                {"- [ ] P\n  - [ ] a\n- [ ] P\n  - [ ] b\n- [ ] z\n", "- [ ] P\n  - [ ] b\n- [ ] z\n", 2, 0},
@@ -396,14 +403,13 @@ func TestProtectionFollowsTheFile(t *testing.T) {
 }
 
 func TestSavedSectionsFromEarlierVersions(t *testing.T) {
-	m, _ := openTestFile(t, "# [Work](<work plan>)\n\n- [ ] File\n\n# ``a `b` c``\n\n- [ ] Buy\n")
-	refs := m.sectionRefs()
-	for i, old := range []string{"[Work](work plan)", "`a `b` c`"} {
-		if got := findSection(refs, config.SectionRef{Path: []string{old}, Occurrence: 1}); got != i {
-			t.Errorf("%q is section %d, want %d in %v", old, got, i, refs)
+	m, _ := openTestFile(t, "# [Work](workplan)\n\n# [Work](<work plan>)\n\n# ``a `b` c``\n\n# `a `` b` [`x` y](<a b>)\n")
+	for i, old := range []string{"[Work](workplan)", "[Work](work plan)", "`a `b` c`", "`a `` b` [`x` y](a b)"} {
+		if got := m.findSection(config.SectionRef{Path: []string{old}, Occurrence: 1}); got != i {
+			t.Errorf("%q is section %d, want %d in %v", old, got, i, m.sectionRefs())
 		}
 	}
-	if got := findSection(refs, config.SectionRef{Path: []string{"Gone"}, Occurrence: 1}); got != -1 {
+	if got := m.findSection(config.SectionRef{Path: []string{"Gone"}, Occurrence: 1}); got != -1 {
 		t.Errorf("found a missing section at %d", got)
 	}
 }

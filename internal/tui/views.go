@@ -10,9 +10,15 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/niklas-heer/tdx/internal/config"
+	"github.com/niklas-heer/tdx/internal/markdown"
 )
 
 func (m *Model) sectionRefs() []config.SectionRef {
+	return m.sectionRefsAs(func(heading string) string { return heading })
+}
+
+// sectionRefsAs names every section by its headings, each spelled by spell.
+func (m *Model) sectionRefsAs(spell func(heading string) string) []config.SectionRef {
 	var refs []config.SectionRef
 	var levels []int
 	var path []string
@@ -23,7 +29,7 @@ func (m *Model) sectionRefs() []config.SectionRef {
 			path = path[:len(path)-1]
 		}
 		levels = append(levels, h.Level)
-		path = append(path, h.Text)
+		path = append(path, spell(h.Text))
 		key := fmt.Sprintf("%q", path)
 		counts[key]++
 		refs = append(refs, config.SectionRef{Path: slices.Clone(path), Occurrence: counts[key]})
@@ -53,12 +59,11 @@ func (m *Model) applyView(name string, v config.SavedView) {
 	m.ShowHeadings = v.ShowHeadings
 	m.SectionFocus = 0
 	m.FoldedSections = nil
-	refs := m.sectionRefs()
 	if v.Focus != nil {
-		m.SectionFocus = findSection(refs, *v.Focus) + 1
+		m.SectionFocus = m.findSection(*v.Focus) + 1
 	}
 	for _, fold := range v.Folded {
-		if i := findSection(refs, fold); i >= 0 {
+		if i := m.findSection(fold); i >= 0 {
 			if m.FoldedSections == nil {
 				m.FoldedSections = map[int]bool{}
 			}
@@ -72,19 +77,39 @@ func (m *Model) applyView(name string, v config.SavedView) {
 	m.adjustSelectionForFilter()
 }
 
-// findSection returns the index of a saved section, or -1. Up to 0.15, headings
-// with code or links were saved without some of their backticks, angle brackets
-// and spaces, so those may differ.
-func findSection(refs []config.SectionRef, saved config.SectionRef) int {
-	if i := slices.IndexFunc(refs, func(ref config.SectionRef) bool { return reflect.DeepEqual(ref, saved) }); i >= 0 {
+// findSection returns the index of a saved section, or -1.
+func (m *Model) findSection(saved config.SectionRef) int {
+	same := func(ref config.SectionRef) bool { return reflect.DeepEqual(ref, saved) }
+	if i := slices.IndexFunc(m.sectionRefs(), same); i >= 0 {
 		return i
 	}
-	bare := strings.NewReplacer("`", "", "<", "", ">", "", " ", "")
-	return slices.IndexFunc(refs, func(ref config.SectionRef) bool {
-		return ref.Occurrence == saved.Occurrence && slices.EqualFunc(ref.Path, saved.Path, func(a, b string) bool {
-			return bare.Replace(a) == bare.Replace(b)
-		})
-	})
+	return slices.IndexFunc(m.sectionRefsAs(oldSpelling), same)
+}
+
+// oldSpelling writes a heading as versions up to 0.15 did, which saved views may
+// hold: code between single backticks and addresses without angle brackets.
+func oldSpelling(heading string) string {
+	type change struct {
+		from, to int
+		text     string
+	}
+	var changes []change
+	for _, span := range markdown.ScanInline(heading) {
+		switch at := span.Destination; {
+		case span.Kind == markdown.InlineCode:
+			changes = append(changes, change{span.Start, span.Text[0], "`"}, change{span.Text[1], span.End, "`"})
+		case span.Kind == markdown.InlineLink && heading[at[0]-1] == '<':
+			changes = append(changes, change{at[0] - 1, at[0], ""}, change{at[1], at[1] + 1, ""})
+		}
+	}
+	slices.SortFunc(changes, func(a, b change) int { return a.from - b.from })
+	var b strings.Builder
+	last := 0
+	for _, c := range changes {
+		b.WriteString(heading[last:c.from] + c.text)
+		last = c.to
+	}
+	return b.String() + heading[last:]
 }
 
 func (m *Model) activeViewLabel() string {
