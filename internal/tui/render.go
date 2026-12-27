@@ -16,7 +16,7 @@ import (
 var (
 	linkRe     = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
 	codeRe     = regexp.MustCompile("`([^`]+)`")
-	tagRe      = regexp.MustCompile(`#([a-zA-Z0-9_-]+)`)
+	escapeRe   = regexp.MustCompile(`\x1b\[[0-9;:]*m|\x1b\]8;;[^\x1b]*\x1b\\`)
 	priorityRe = regexp.MustCompile(`!p(\d+)`)
 	dueRe      = regexp.MustCompile(`@due\((\d{4}-\d{2}-\d{2})\)`)
 )
@@ -282,11 +282,30 @@ func ModeIndicator(icon, label string) string {
 		Render(icon + spacing + label)
 }
 
-// ColorizeTags highlights hashtags in the text with a specific color
+// ColorizeTags highlights hashtags in the visible text. It leaves colors and
+// link targets in escape sequences alone.
 func ColorizeTags(text string, tagStyle func(string) string) string {
-	return tagRe.ReplaceAllStringFunc(text, func(match string) string {
-		return tagStyle(match)
-	})
+	// Find tags in the visible text, then map them back to the styled text.
+	var visible strings.Builder
+	var offsets []int // the styled offset of each visible byte
+	last := 0
+	for _, escape := range append(escapeRe.FindAllStringIndex(text, -1), []int{len(text), len(text)}) {
+		visible.WriteString(text[last:escape[0]])
+		for i := last; i < escape[0]; i++ {
+			offsets = append(offsets, i)
+		}
+		last = escape[1]
+	}
+	var b strings.Builder
+	last = 0
+	for _, tag := range markdown.FindTags(visible.String()) {
+		start, end := offsets[tag[0]], offsets[tag[1]-1]+1
+		b.WriteString(text[last:start])
+		b.WriteString(tagStyle(text[start:end]))
+		last = end
+	}
+	b.WriteString(text[last:])
+	return b.String()
 }
 
 // ColorizePriorities highlights priority markers (!p1, !p2, etc.) with appropriate colors
@@ -329,14 +348,12 @@ func ColorizeDueDates(text string, urgentStyle, soonStyle, futureStyle func(stri
 			return match
 		}
 
-		if markdown.IsOverdue(&dueDate) || markdown.IsDueToday(&dueDate) {
-			// Overdue or due today
+		switch days := markdown.DaysUntil(dueDate); {
+		case days <= 0:
 			return urgentStyle(match)
-		} else if markdown.IsDueSoon(&dueDate, 3) {
-			// Due soon (within 3 days)
+		case days <= 3:
 			return soonStyle(match)
-		} else {
-			// Future
+		default:
 			return futureStyle(match)
 		}
 	})

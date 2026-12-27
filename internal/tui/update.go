@@ -210,7 +210,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Number buffer for vim-style navigation
-	if key >= "1" && key <= "9" {
+	if key >= "1" && key <= "9" || key == "0" && m.NumberBuffer != "" {
 		m.NumberBuffer += key
 		return m, nil
 	}
@@ -218,7 +218,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// Get count from number buffer
 	count := 1
 	if m.NumberBuffer != "" {
+		// A count beyond the list, or too long to parse, reaches its end.
 		count, _ = strconv.Atoi(m.NumberBuffer)
+		count = min(count, len(m.FileModel.Todos))
 		m.NumberBuffer = ""
 	}
 
@@ -329,7 +331,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case "u":
 		headings := slices.Clone(m.GetHeadings())
-		if m.history.Undo(&m.FileModel) {
+		if m.undo() {
 			m.RefreshAvailableTags()
 			m.InvalidateHeadingsCache()
 			// Focus and folds refer to headings by position; keep them while
@@ -434,7 +436,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case "tab":
 		// Indent: make current todo a child of its previous sibling
-		if len(m.FileModel.Todos) > 0 && !m.ReadOnly {
+		if len(m.FileModel.Todos) > 0 {
 			m.saveHistory()
 			if err := m.applyAction(editor.Action{Kind: editor.Indent, Index: m.SelectedIndex}); err == nil {
 				m.InvalidateDocumentTree()
@@ -445,7 +447,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case "shift+tab":
 		// Outdent: move current todo up one level in hierarchy
-		if len(m.FileModel.Todos) > 0 && !m.ReadOnly {
+		if len(m.FileModel.Todos) > 0 {
 			m.saveHistory()
 			if err := m.applyAction(editor.Action{Kind: editor.Outdent, Index: m.SelectedIndex}); err == nil {
 				m.InvalidateDocumentTree()
@@ -781,6 +783,7 @@ func (m Model) handleFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 			// Filter change affects document tree
 			m.InvalidateDocumentTree()
+			m.adjustSelectionForFilter()
 
 			// Close filter mode after selection
 			m.FilterMode = false
@@ -837,6 +840,7 @@ func (m Model) handlePriorityFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 
 			// Filter change affects document tree
 			m.InvalidateDocumentTree()
+			m.adjustSelectionForFilter()
 
 			// Close filter mode after selection
 			m.PriorityFilterMode = false
@@ -887,6 +891,7 @@ func (m Model) handleDueFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 			// Filter change affects document tree
 			m.InvalidateDocumentTree()
+			m.adjustSelectionForFilter()
 
 			// Close filter mode after selection
 			m.DueFilterMode = false
@@ -1051,6 +1056,18 @@ func (m Model) handleCommandKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // Helper functions
 
 func (m *Model) saveHistory() { m.history.Push(&m.FileModel) }
+
+// undo skips snapshots that equal the document. Edits that failed or changed
+// nothing leave them behind, and restoring one would look like a dead key.
+func (m *Model) undo() bool {
+	current := markdown.SerializeMarkdown(&m.FileModel)
+	for m.history.Undo(&m.FileModel) {
+		if markdown.SerializeMarkdown(&m.FileModel) != current {
+			return true
+		}
+	}
+	return false
+}
 
 func (m *Model) applyAction(action editor.Action) error {
 	_, err := editor.Apply(&m.FileModel, action)
@@ -1300,14 +1317,8 @@ func (m *Model) updateSearchResults() {
 		}
 	}
 
-	// Sort by score descending
-	for i := 0; i < len(matches)-1; i++ {
-		for j := i + 1; j < len(matches); j++ {
-			if matches[j].score > matches[i].score {
-				matches[i], matches[j] = matches[j], matches[i]
-			}
-		}
-	}
+	// Best match first; equal matches keep their order.
+	slices.SortStableFunc(matches, func(a, b match) int { return b.score - a.score })
 
 	for _, match := range matches {
 		m.SearchResults = append(m.SearchResults, match.index)
@@ -1343,14 +1354,8 @@ func (m *Model) updateFilteredCommands() {
 		}
 	}
 
-	// Sort by score descending
-	for i := 0; i < len(matches)-1; i++ {
-		for j := i + 1; j < len(matches); j++ {
-			if matches[j].score > matches[i].score {
-				matches[i], matches[j] = matches[j], matches[i]
-			}
-		}
-	}
+	// Best match first; equal matches keep their order.
+	slices.SortStableFunc(matches, func(a, b match) int { return b.score - a.score })
 
 	for _, match := range matches {
 		m.FilteredCmds = append(m.FilteredCmds, match.index)
@@ -1398,12 +1403,31 @@ func (m *Model) reloadIfChanged() {
 	if diskFM == nil {
 		return
 	}
+	m.followSelection(diskFM)
 	m.FileModel = *diskFM
 	m.RefreshAvailableTags()
 	m.history.Clear()
 	m.Err = err
 	m.clearSections()
 	m.InvalidateHeadingsCache()
+}
+
+// followSelection keeps the cursor on the selected task when another program
+// moved it, so that the next key does not act on a different task. A task that
+// is gone leaves the cursor where it was.
+func (m *Model) followSelection(next *markdown.FileModel) {
+	if m.SelectedIndex < 0 || m.SelectedIndex >= len(m.FileModel.Todos) {
+		return
+	}
+	text, best := m.FileModel.Todos[m.SelectedIndex].Text, -1
+	for i, todo := range next.Todos {
+		if todo.Text == text && (best < 0 || util.Abs(i-m.SelectedIndex) < util.Abs(best-m.SelectedIndex)) {
+			best = i
+		}
+	}
+	if best >= 0 {
+		m.SelectedIndex = best
+	}
 }
 
 func (m *Model) recordSaveError(err error, localContent string) {
@@ -1622,26 +1646,6 @@ func (m *Model) ProcessPipedInput(input []byte) {
 			m.searchPending = false
 		}
 	}
-}
-
-// findNextVisibleTodo finds the next todo that would be visible given current filters
-func (m Model) findNextVisibleTodo(currentIdx int) int {
-	for i := currentIdx + 1; i < len(m.FileModel.Todos); i++ {
-		if m.isTodoVisible(i) {
-			return i
-		}
-	}
-	return -1 // No visible todo found
-}
-
-// findPreviousVisibleTodo finds the previous todo that would be visible given current filters
-func (m Model) findPreviousVisibleTodo(currentIdx int) int {
-	for i := currentIdx - 1; i >= 0; i-- {
-		if m.isTodoVisible(i) {
-			return i
-		}
-	}
-	return -1 // No visible todo found
 }
 
 // handleRecentFilesInput handles keyboard input in recent files mode
