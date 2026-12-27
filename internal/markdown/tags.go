@@ -9,8 +9,13 @@ import (
 	"unicode/utf8"
 )
 
-// tagRegex matches hashtags: letters and digits of any script, dash, underscore.
-var tagRegex = regexp.MustCompile(`#([\p{L}\p{M}\p{N}_-]+)`)
+var (
+	// tagRegex matches hashtags: letters and digits of any script, dash, underscore.
+	tagRegex = regexp.MustCompile(`#([\p{L}\p{M}\p{N}_-]+)`)
+	// addressRegex matches link destinations and web addresses. Neither holds tags.
+	addressRegex = regexp.MustCompile(`\]\((?:[^()]|\([^()]*\))*\)|(?:\w[\w+.-]*://|www\.)[^\s<>]+`)
+	backticks    = regexp.MustCompile("`+")
+)
 
 // FindTags returns the byte ranges of the hashtags in text. A # inside a word,
 // a web address or a code span, such as https://example.com/page#part, C# or
@@ -19,15 +24,35 @@ func FindTags(text string) [][2]int {
 	if !strings.ContainsRune(text, '#') {
 		return nil
 	}
+	excluded := append(codeSpans(text), addressRegex.FindAllStringIndex(text, -1)...)
 	var tags [][2]int
 	for _, match := range tagRegex.FindAllStringIndex(text, -1) {
 		before, _ := utf8.DecodeLastRuneInString(text[:match[0]])
-		if match[0] > 0 && (unicode.IsLetter(before) || unicode.IsDigit(before) || strings.ContainsRune("/_-.?=&%#+`", before)) {
+		if match[0] > 0 && (unicode.In(before, unicode.L, unicode.M, unicode.N) || strings.ContainsRune("/_-.?=&%#+", before)) {
+			continue
+		}
+		if slices.ContainsFunc(excluded, func(span []int) bool { return match[0] >= span[0] && match[0] < span[1] }) {
 			continue
 		}
 		tags = append(tags, [2]int{match[0], match[1]})
 	}
 	return tags
+}
+
+// codeSpans returns the byte ranges of Markdown code spans: text between two
+// runs of equally many backticks.
+func codeSpans(text string) (spans [][]int) {
+	runs := backticks.FindAllStringIndex(text, -1)
+	for i := 0; i < len(runs); i++ {
+		for j := i + 1; j < len(runs); j++ {
+			if runs[j][1]-runs[j][0] == runs[i][1]-runs[i][0] {
+				spans = append(spans, []int{runs[i][0], runs[j][1]})
+				i = j
+				break
+			}
+		}
+	}
+	return spans
 }
 
 // ExtractTags extracts all tags from todo text

@@ -532,3 +532,16 @@ func TestDaysUntilAcrossClockChanges(t *testing.T) {
 		}
 	})
 }
+
+func TestDueDateOnADayWithoutMidnight(t *testing.T) {
+	santiago, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Skip(err)
+	}
+	original := time.Local
+	time.Local = santiago
+	defer func() { time.Local = original }()
+	if got := ExtractDueDate("@due(2026-09-06)").Format("2006-01-02"); got != "2026-09-06" {
+		t.Errorf("due date became %s", got)
+	}
+}
