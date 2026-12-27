@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
@@ -65,7 +66,8 @@ func RenderTaskText(text string, checked bool, styles *StyleFuncsType) string {
 }
 
 // linksAndCode returns the links and code spans to style, in order. Code inside
-// a link label belongs to the link; links without a label or address stay text.
+// a link label belongs to the link. Links without a label or address stay text,
+// and so do addresses with control characters, which would end the hyperlink.
 func linksAndCode(text string) []markdown.InlineSpan {
 	var parts []markdown.InlineSpan
 	for _, span := range markdown.ScanInline(text) {
@@ -73,7 +75,8 @@ func linksAndCode(text string) []markdown.InlineSpan {
 			continue
 		}
 		if span.Kind == markdown.InlineLink {
-			if span.Text[0] == span.Text[1] || span.Destination[0] == span.Destination[1] {
+			address := text[span.Destination[0]:span.Destination[1]]
+			if span.Text[0] == span.Text[1] || address == "" || strings.ContainsFunc(address, unicode.IsControl) {
 				continue
 			}
 			for len(parts) > 0 && parts[len(parts)-1].Start > span.Start {

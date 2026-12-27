@@ -261,7 +261,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 				}
 				fm, readErr := m.Config().Store.ReadFile(m.FilePath)
 				if fm != nil {
-					m.FileModel = *fm
+					m.replaceDocument(fm)
 					m.clearConflict()
 				}
 				m.Err = errors.Join(saveErr, readErr)
