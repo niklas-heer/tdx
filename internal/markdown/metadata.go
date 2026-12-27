@@ -102,24 +102,21 @@ func mappingSettings(node *yaml.Node, seen map[*yaml.Node]bool) (settings []sett
 
 var (
 	commentRegex    = regexp.MustCompile(`(?m)(?:^|[ \t])#.*$`)
-	protectionRegex = regexp.MustCompile(`(read-only|manual-save)["']?\s*:\s*([^\s,}]*)`)
+	protectionRegex = regexp.MustCompile(`(?:read-only|manual-save)["']?\s*:\s*([^\s,}]*)`)
 )
 
 // protectionInBrokenYAML looks for read-only and manual-save in frontmatter that
-// does not parse. A mistake elsewhere must not open the file to writes, so
-// anything but a plain false protects it.
+// does not parse. It cannot tell which of them count, so any value but a plain
+// false protects the file.
 func protectionInBrokenYAML(content string) *bool {
-	found := map[string]*bool{}
+	var protected *bool
 	for _, match := range protectionRegex.FindAllStringSubmatch(commentRegex.ReplaceAllString(content, ""), -1) {
-		on := !strings.EqualFold(match[2], "false")
-		if known := found[match[1]]; known == nil || on {
-			found[match[1]] = &on
+		on := !strings.EqualFold(match[1], "false")
+		if protected == nil || on {
+			protected = &on
 		}
 	}
-	if manualSave := found["manual-save"]; manualSave != nil {
-		return manualSave
-	}
-	return found["read-only"]
+	return protected
 }
 
 // set stores one setting. A value of the wrong type changes nothing.
