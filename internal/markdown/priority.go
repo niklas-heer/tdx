@@ -38,24 +38,6 @@ func ExtractPriority(text string) int {
 	return highestPriority
 }
 
-// HasPriority checks if the text contains a priority marker
-func HasPriority(text string) bool {
-	return priorityRegex.MatchString(text)
-}
-
-// RemovePriority removes all priority markers from the text
-// This is useful for display purposes if you want text without priority markers
-func RemovePriority(text string) string {
-	return strings.TrimSpace(priorityRegex.ReplaceAllString(text, ""))
-}
-
-// GetPriorityMarker returns the first priority marker found in the text (e.g., "!p1")
-// Returns empty string if no priority is set
-func GetPriorityMarker(text string) string {
-	match := priorityRegex.FindString(text)
-	return match
-}
-
 // GetAllPriorities returns all unique priorities from a list of todos, sorted ascending
 func GetAllPriorities(todos []Todo) []int {
 	prioritySet := make(map[int]bool)

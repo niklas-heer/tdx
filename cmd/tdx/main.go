@@ -108,22 +108,6 @@ func run() (exitCode int) {
 	tuiCfg.Defaults.ShowHeadings = appConfig.Defaults.ShowHeadings
 	tuiCfg.Defaults.ReadOnly = appConfig.Defaults.ReadOnly
 
-	tuiStyles := &tui.StyleFuncsType{
-		Magenta:        func(s string) string { return styles.Important.Render(s) },
-		Cyan:           func(s string) string { return styles.Accent.Render(s) },
-		Dim:            func(s string) string { return styles.Dim.Render(s) },
-		Green:          func(s string) string { return styles.Success.Render(s) },
-		Yellow:         func(s string) string { return styles.Warning.Render(s) },
-		Code:           func(s string) string { return styles.Code.Render(s) },
-		Tag:            func(s string) string { return styles.Tag.Render(s) },
-		PriorityHigh:   func(s string) string { return styles.PriorityHigh.Render(s) },
-		PriorityMedium: func(s string) string { return styles.PriorityMedium.Render(s) },
-		PriorityLow:    func(s string) string { return styles.PriorityLow.Render(s) },
-		DueUrgent:      func(s string) string { return styles.DueUrgent.Render(s) },
-		DueSoon:        func(s string) string { return styles.DueSoon.Render(s) },
-		DueFuture:      func(s string) string { return styles.DueFuture.Render(s) },
-	}
-
 	// Setup theme picker support
 	tuiCfg.AvailableThemes = GetBuiltinThemeNames()
 	tuiCfg.CurrentThemeName = appConfig.Theme.Name
@@ -132,28 +116,11 @@ func run() (exitCode int) {
 		if !ok {
 			return nil
 		}
-		// Create a temporary config with the new theme colors
-		tempConfig := &UserConfig{Colors: colors}
-		newStyles := NewStyles(tempConfig)
-		return &tui.StyleFuncsType{
-			Magenta:        func(s string) string { return newStyles.Important.Render(s) },
-			Cyan:           func(s string) string { return newStyles.Accent.Render(s) },
-			Dim:            func(s string) string { return newStyles.Dim.Render(s) },
-			Green:          func(s string) string { return newStyles.Success.Render(s) },
-			Yellow:         func(s string) string { return newStyles.Warning.Render(s) },
-			Code:           func(s string) string { return newStyles.Code.Render(s) },
-			Tag:            func(s string) string { return newStyles.Tag.Render(s) },
-			PriorityHigh:   func(s string) string { return newStyles.PriorityHigh.Render(s) },
-			PriorityMedium: func(s string) string { return newStyles.PriorityMedium.Render(s) },
-			PriorityLow:    func(s string) string { return newStyles.PriorityLow.Render(s) },
-			DueUrgent:      func(s string) string { return newStyles.DueUrgent.Render(s) },
-			DueSoon:        func(s string) string { return newStyles.DueSoon.Render(s) },
-			DueFuture:      func(s string) string { return newStyles.DueFuture.Render(s) },
-		}
+		return NewStyleFuncs(NewStyles(&UserConfig{Colors: colors}))
 	}
 	tuiCfg.ThemeSaveFunc = SaveTheme
 
-	runtime := tui.Runtime{Config: tuiCfg, Styles: tuiStyles, Version: Version}
+	runtime := tui.Runtime{Config: tuiCfg, Styles: NewStyleFuncs(styles), Version: Version}
 	opts, err := parseArgs(os.Args[1:], appConfig.Defaults)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tdx: %v\n", err)
@@ -294,12 +261,14 @@ Usage:
   tdx --file <path> [command] [args]
 
 Options:
-  -f, --file <path>       Select any file path (including paths without .md)
-  -r, --read-only         Manual save in TUI; reject CLI mutations
-      --manual-save     Alias for --read-only
-      --if-revision <R> Reject a mutation unless the loaded revision matches
+  -f, --file <path>      Select any file path (including paths without .md)
+  -r, --manual-save      Save only on request in the TUI; reject CLI mutations
+                         (--read-only is an alias)
+      --if-revision <R>  Reject a mutation unless the loaded revision matches
       --show-headings    Display markdown headings between tasks
-  -m, --max-visible <N>   Set max visible items (0 = unlimited)
+  -m, --max-visible <N>  Set max visible items (0 = unlimited)
+  -v, --version          Show the version
+  -h, --help             Show this help
       --                 Treat remaining arguments as literal text
 
 List options:

@@ -14,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/BurntSushi/toml"
 	"github.com/niklas-heer/tdx/internal/config"
+	"github.com/niklas-heer/tdx/internal/tui"
 )
 
 //go:embed themes/*.toml
@@ -469,9 +470,9 @@ func NewStyles(config *UserConfig) *Styles {
 	}
 }
 
-// NewStyleFuncs creates StyleFuncsType from Styles
-func NewStyleFuncs(styles *Styles) *StyleFuncsType {
-	return &StyleFuncsType{
+// NewStyleFuncs creates the style functions the TUI renders with
+func NewStyleFuncs(styles *Styles) *tui.StyleFuncsType {
+	return &tui.StyleFuncsType{
 		Magenta: func(s string) string { return styles.Important.Render(s) },
 		Cyan:    func(s string) string { return styles.Accent.Render(s) },
 		Dim:     func(s string) string { return styles.Dim.Render(s) },
@@ -488,25 +489,6 @@ func NewStyleFuncs(styles *Styles) *StyleFuncsType {
 		DueSoon:        func(s string) string { return styles.DueSoon.Render(s) },
 		DueFuture:      func(s string) string { return styles.DueFuture.Render(s) },
 	}
-}
-
-// StyleFuncsType holds style functions for rendering (duplicated here to avoid import cycle)
-type StyleFuncsType struct {
-	Magenta func(string) string
-	Cyan    func(string) string
-	Dim     func(string) string
-	Green   func(string) string
-	Yellow  func(string) string
-	Code    func(string) string
-
-	// New style functions for tags, priorities, and due dates
-	Tag            func(string) string
-	PriorityHigh   func(string) string
-	PriorityMedium func(string) string
-	PriorityLow    func(string) string
-	DueUrgent      func(string) string
-	DueSoon        func(string) string
-	DueFuture      func(string) string
 }
 
 // getConfigPath returns the path to the TOML config file, creating directory if needed

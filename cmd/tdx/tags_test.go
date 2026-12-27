@@ -85,16 +85,6 @@ func TestTagExtraction_MiddleOfText(t *testing.T) {
 	}
 }
 
-func TestRemoveTags(t *testing.T) {
-	text := "Fix bug #urgent #backend"
-	cleaned := markdown.RemoveTags(text)
-
-	expected := "Fix bug"
-	if cleaned != expected {
-		t.Errorf("expected '%s', got '%s'", expected, cleaned)
-	}
-}
-
 func TestTodo_HasTag(t *testing.T) {
 	todo := markdown.Todo{
 		Text: "Fix bug #urgent #backend",

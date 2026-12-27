@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -316,33 +315,6 @@ func (r *RecentFiles) GetCursorPosition(filePath string) int {
 	}
 
 	return -1
-}
-
-// GetRecentFilesList returns a list of recent files sorted by score
-func GetRecentFilesList() ([]RecentFile, error) {
-	recent, err := LoadRecentFiles()
-	if err != nil {
-		return nil, err
-	}
-
-	recent.CleanupMissing()
-	recent.SortByScore()
-
-	return recent.Files, nil
-}
-
-// GetRecentFilePath returns the nth most recent file path (1-indexed)
-func GetRecentFilePath(index int) (string, error) {
-	files, err := GetRecentFilesList()
-	if err != nil {
-		return "", err
-	}
-
-	if index < 1 || index > len(files) {
-		return "", fmt.Errorf("index %d out of range (1-%d)", index, len(files))
-	}
-
-	return files[index-1].Path, nil
 }
 
 // ClearRecentFiles removes all recent files from the list
