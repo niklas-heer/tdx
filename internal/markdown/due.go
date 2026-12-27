@@ -1,7 +1,6 @@
 package markdown
 
 import (
-	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -14,7 +13,8 @@ var dueRegex = regexp.MustCompile(`@due\((\d{4}-\d{2}-\d{2})\)`)
 // ExtractDueDate extracts the due date from todo text.
 // Returns nil if no due date is set or if the date is invalid.
 // If multiple due dates exist, returns the earliest one.
-// The returned time is in local timezone at midnight.
+// The returned time stands for a calendar date, not a moment: use its year,
+// month and day.
 func ExtractDueDate(text string) *time.Time {
 	if !strings.ContainsRune(text, '@') {
 		return nil
@@ -28,8 +28,8 @@ func ExtractDueDate(text string) *time.Time {
 	for _, match := range matches {
 		if len(match) > 1 {
 			dateStr := match[1]
-			// Parse in local timezone to ensure correct date comparisons
-			parsedDate, err := time.ParseInLocation("2006-01-02", dateStr, time.Local)
+			// UTC, because some local days have no midnight.
+			parsedDate, err := time.Parse("2006-01-02", dateStr)
 			if err == nil {
 				if earliestDate == nil || parsedDate.Before(*earliestDate) {
 					earliestDate = &parsedDate
@@ -41,17 +41,16 @@ func ExtractDueDate(text string) *time.Time {
 	return earliestDate
 }
 
-// startOfDay returns the start of day (midnight) for the given time in local timezone
-func startOfDay(t time.Time) time.Time {
+// dayNumber counts calendar days, so that clock changes cannot shift a date.
+func dayNumber(t time.Time) int64 {
 	y, m, d := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / (24 * 60 * 60)
 }
 
 // DaysUntil returns how many calendar days lie between today and the due date.
 // It is negative for a date in the past.
 func DaysUntil(dueDate time.Time) int {
-	// Round, because a day with a clock change has 23 or 25 hours.
-	return int(math.Round(startOfDay(dueDate).Sub(startOfDay(time.Now())).Hours() / 24))
+	return int(dayNumber(dueDate) - dayNumber(time.Now()))
 }
 
 // IsOverdue checks if the due date is before today (start of day)

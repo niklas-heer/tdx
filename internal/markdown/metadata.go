@@ -2,6 +2,8 @@ package markdown
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -33,16 +35,29 @@ func ParseMetadata(content string) (*Metadata, string, error) {
 	yamlContent := matches[1]
 	contentWithoutFrontmatter := strings.TrimPrefix(content, matches[0])
 
-	var metadata Metadata
-	decoder := yaml.NewDecoder(bytes.NewBufferString(yamlContent))
-	decoder.KnownFields(true) // Reject unknown fields to catch typos
-
-	if err := decoder.Decode(&metadata); err != nil {
-		// Return empty metadata but still strip frontmatter to avoid parse issues
-		return &Metadata{}, contentWithoutFrontmatter, err
+	// Decode each setting on its own. A key of another program, or one bad value,
+	// must not switch off the others: read-only protects the file from writes.
+	metadata := &Metadata{}
+	var settings map[string]yaml.Node
+	if err := yaml.Unmarshal([]byte(yamlContent), &settings); err != nil {
+		return metadata, contentWithoutFrontmatter, err
 	}
+	var problems []error
+	decode := func(key string, target any) {
+		if value, ok := settings[key]; ok {
+			if err := value.Decode(target); err != nil {
+				problems = append(problems, fmt.Errorf("%s: %w", key, err))
+			}
+		}
+	}
+	decode("filter-done", &metadata.FilterDone)
+	decode("max-visible", &metadata.MaxVisible)
+	decode("show-headings", &metadata.ShowHeadings)
+	decode("word-wrap", &metadata.WordWrap)
+	decode("read-only", &metadata.ReadOnly)
+	decode("manual-save", &metadata.ReadOnly) // The newer name wins.
 
-	return &metadata, contentWithoutFrontmatter, nil
+	return metadata, contentWithoutFrontmatter, errors.Join(problems...)
 }
 
 // SerializeMetadata adds YAML frontmatter to markdown content

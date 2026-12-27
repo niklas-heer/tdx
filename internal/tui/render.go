@@ -14,85 +14,54 @@ import (
 
 // Pre-compiled regexes for inline code rendering (performance optimization)
 var (
-	linkRe     = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
-	codeRe     = regexp.MustCompile("`([^`]+)`")
-	escapeRe   = regexp.MustCompile(`\x1b\[[0-9;:]*m|\x1b\]8;;[^\x1b]*\x1b\\`)
-	priorityRe = regexp.MustCompile(`!p(\d+)`)
-	dueRe      = regexp.MustCompile(`@due\((\d{4}-\d{2}-\d{2})\)`)
+	linkOrCodeRe = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)|` + "`([^`]+)`")
+	priorityRe   = regexp.MustCompile(`!p(\d+)`)
+	dueRe        = regexp.MustCompile(`@due\((\d{4}-\d{2}-\d{2})\)`)
 )
 
-// RenderInlineCode renders text with backtick-enclosed code and markdown links highlighted
-func RenderInlineCode(text string, isChecked bool, magentaStyle, cyanStyle, codeStyleFunc func(string) string) string {
-	// Use unique markers to preserve links and code blocks during processing
-	type segment struct {
-		text   string
-		isLink bool
-		isCode bool
-		url    string
+// RenderTaskText shows a task's links, code, tags, priorities and due dates.
+func RenderTaskText(text string, checked bool, styles *StyleFuncsType) string {
+	tags := markdown.FindTags(text)
+	mark := func(s string) string {
+		s = ColorizePriorities(s, styles.PriorityHigh, styles.PriorityMedium, styles.PriorityLow)
+		return ColorizeDueDates(s, styles.DueUrgent, styles.DueSoon, styles.DueFuture)
+	}
+	// span renders text[start:end] in one style, except for the tags in it.
+	span := func(start, end int, style func(string) string) string {
+		var b strings.Builder
+		for _, tag := range tags {
+			if tag[0] < start || tag[1] > end {
+				continue
+			}
+			if start < tag[0] {
+				b.WriteString(mark(style(text[start:tag[0]])))
+			}
+			b.WriteString(styles.Tag(text[tag[0]:tag[1]]))
+			start = tag[1]
+		}
+		if start < end {
+			b.WriteString(mark(style(text[start:end])))
+		}
+		return b.String()
+	}
+	plain := func(s string) string { return s }
+	if checked {
+		plain = styles.Magenta
 	}
 
-	var segments []segment
-	remaining := text
-
-	for len(remaining) > 0 {
-		linkMatch := linkRe.FindStringSubmatchIndex(remaining)
-		codeMatch := codeRe.FindStringSubmatchIndex(remaining)
-
-		// Determine which comes first
-		nextLink := -1
-		nextCode := -1
-		if linkMatch != nil {
-			nextLink = linkMatch[0]
-		}
-		if codeMatch != nil {
-			nextCode = codeMatch[0]
-		}
-
-		if nextLink == -1 && nextCode == -1 {
-			// No more special elements
-			segments = append(segments, segment{text: remaining})
-			break
-		}
-
-		if nextLink != -1 && (nextCode == -1 || nextLink < nextCode) {
-			// Link comes first
-			if nextLink > 0 {
-				segments = append(segments, segment{text: remaining[:nextLink]})
-			}
-			linkText := remaining[linkMatch[2]:linkMatch[3]]
-			url := remaining[linkMatch[4]:linkMatch[5]]
-			segments = append(segments, segment{text: linkText, isLink: true, url: url})
-			remaining = remaining[linkMatch[1]:]
+	var b strings.Builder
+	last := 0
+	for _, match := range linkOrCodeRe.FindAllStringSubmatchIndex(text, -1) {
+		b.WriteString(span(last, match[0], plain))
+		if match[2] >= 0 { // A link, as an OSC 8 hyperlink.
+			fmt.Fprintf(&b, "\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", text[match[4]:match[5]], span(match[2], match[3], styles.Cyan))
 		} else {
-			// Code comes first
-			if nextCode > 0 {
-				segments = append(segments, segment{text: remaining[:nextCode]})
-			}
-			code := remaining[codeMatch[2]:codeMatch[3]]
-			segments = append(segments, segment{text: code, isCode: true})
-			remaining = remaining[codeMatch[1]:]
+			b.WriteString(mark(styles.Code(" " + text[match[6]:match[7]] + " ")))
 		}
+		last = match[1]
 	}
-
-	// Build result
-	var result strings.Builder
-	for _, seg := range segments {
-		if seg.isLink {
-			// OSC 8 hyperlink with cyan text
-			fmt.Fprintf(&result, "\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", seg.url, cyanStyle(seg.text))
-		} else if seg.isCode {
-			result.WriteString(codeStyleFunc(" " + seg.text + " "))
-		} else {
-			// Regular text - apply magenta if checked
-			if isChecked {
-				result.WriteString(magentaStyle(seg.text))
-			} else {
-				result.WriteString(seg.text)
-			}
-		}
-	}
-
-	return result.String()
+	b.WriteString(span(last, len(text), plain))
+	return b.String()
 }
 
 // RenderHelp renders the help screen
@@ -146,6 +115,7 @@ func RenderHelp(version string, cyanStyle, dimStyle func(string) string) string 
 			entries: []entry{
 				{"u", "Undo"},
 				{"r", "Recent files"},
+				{":", "Commands"},
 				{"?", "Help"},
 				{"esc", "Quit"},
 			},
@@ -282,32 +252,6 @@ func ModeIndicator(icon, label string) string {
 		Render(icon + spacing + label)
 }
 
-// ColorizeTags highlights hashtags in the visible text. It leaves colors and
-// link targets in escape sequences alone.
-func ColorizeTags(text string, tagStyle func(string) string) string {
-	// Find tags in the visible text, then map them back to the styled text.
-	var visible strings.Builder
-	var offsets []int // the styled offset of each visible byte
-	last := 0
-	for _, escape := range append(escapeRe.FindAllStringIndex(text, -1), []int{len(text), len(text)}) {
-		visible.WriteString(text[last:escape[0]])
-		for i := last; i < escape[0]; i++ {
-			offsets = append(offsets, i)
-		}
-		last = escape[1]
-	}
-	var b strings.Builder
-	last = 0
-	for _, tag := range markdown.FindTags(visible.String()) {
-		start, end := offsets[tag[0]], offsets[tag[1]-1]+1
-		b.WriteString(text[last:start])
-		b.WriteString(tagStyle(text[start:end]))
-		last = end
-	}
-	b.WriteString(text[last:])
-	return b.String()
-}
-
 // ColorizePriorities highlights priority markers (!p1, !p2, etc.) with appropriate colors
 // p1 = high (critical), p2 = medium (high), p3/p4+ = low
 func ColorizePriorities(text string, highStyle, mediumStyle, lowStyle func(string) string) string {
@@ -343,7 +287,7 @@ func ColorizeDueDates(text string, urgentStyle, soonStyle, futureStyle func(stri
 		}
 
 		dateStr := submatch[1]
-		dueDate, err := time.ParseInLocation("2006-01-02", dateStr, time.Local)
+		dueDate, err := time.Parse("2006-01-02", dateStr)
 		if err != nil {
 			return match
 		}

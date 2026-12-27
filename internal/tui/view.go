@@ -375,11 +375,7 @@ func (m Model) renderMainContentWithAnchor() (string, int) {
 			// Highlight matches during search
 			text = HighlightMatches(todo.Text, m.InputBuffer, styles.Green)
 		} else {
-			text = RenderInlineCode(todo.Text, todo.Checked, styles.Magenta, styles.Cyan, styles.Code)
-			// Colorize tags, priorities, and due dates
-			text = ColorizeTags(text, styles.Tag)
-			text = ColorizePriorities(text, styles.PriorityHigh, styles.PriorityMedium, styles.PriorityLow)
-			text = ColorizeDueDates(text, styles.DueUrgent, styles.DueSoon, styles.DueFuture)
+			text = RenderTaskText(todo.Text, todo.Checked, styles)
 		}
 
 		if m.EditMode && isSelected && !m.SearchMode {

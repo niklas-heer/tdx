@@ -64,13 +64,8 @@ func (store Store) ReadFile(filePath string) (*FileModel, error) {
 		return fm, nil
 	}
 
-	// Parse metadata first
-	metadata, contentWithoutMeta, metaErr := ParseMetadata(content)
-	if metaErr != nil {
-		// Log warning but continue with empty metadata
-		// The error is logged but doesn't block file loading
-		metadata = &Metadata{}
-	}
+	// A bad setting does not stop the file from opening; the valid ones apply.
+	metadata, contentWithoutMeta, _ := ParseMetadata(content)
 
 	fm := ParseMarkdown(contentWithoutMeta)
 	fm.FilePath = filePath

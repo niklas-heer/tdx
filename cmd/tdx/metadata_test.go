@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/niklas-heer/tdx/internal/markdown"
@@ -123,16 +124,26 @@ this is not: valid: yaml
 	}
 }
 
-func TestMetadataParsing_UnknownField(t *testing.T) {
-	content := `---
-read-only: false
-unknown-field: value
----
-# Todos
-`
-	_, _, err := markdown.ParseMetadata(content)
-	if err == nil {
-		t.Errorf("expected error for unknown field")
+// Other programs keep their own keys in frontmatter. They must not switch off
+// read-only, which protects the file from CLI writes.
+func TestMetadataParsing_OtherKeysAndBadValues(t *testing.T) {
+	for frontmatter, readOnly := range map[string]bool{
+		"title: Plan\nread-only: true\ntags: [a, b]": true,
+		"max-visible: many\nread-only: true":         true,
+		"manual-save: true":                          true,
+		"read-only: true\nmanual-save: false":        false,
+		"title: Plan":                                false,
+	} {
+		metadata, clean, err := markdown.ParseMetadata("---\n" + frontmatter + "\n---\n# Todos\n")
+		if got := metadata.GetBool("read-only", false); got != readOnly {
+			t.Errorf("%q: read-only is %v, want %v", frontmatter, got, readOnly)
+		}
+		if clean != "# Todos\n" {
+			t.Errorf("%q: frontmatter was not removed: %q", frontmatter, clean)
+		}
+		if bad := strings.Contains(frontmatter, "many"); (err != nil) != bad {
+			t.Errorf("%q: unexpected error %v", frontmatter, err)
+		}
 	}
 }
 

@@ -81,7 +81,8 @@ func Apply(doc *markdown.FileModel, action Action) (int, error) {
 	case Indent:
 		return index, doc.IndentTodoItem(index)
 	case Outdent:
-		return index, doc.OutdentTodoItem(index)
+		moved := outdentResultIndex(doc.Todos, index)
+		return moved, doc.OutdentTodoItem(index)
 	case RenameHeading:
 		return index, doc.RenameHeading(index, action.Text)
 	case CreateHeading:
@@ -126,6 +127,21 @@ func Apply(doc *markdown.FileModel, action Action) (int, error) {
 	default:
 		return -1, fmt.Errorf("unknown editor action: %q", action.Kind)
 	}
+}
+
+// outdentResultIndex returns where a task goes when it leaves its parent: after
+// the parent's remaining children.
+func outdentResultIndex(todos []markdown.Todo, index int) int {
+	depth := todos[index].Depth
+	end := index + 1
+	for end < len(todos) && todos[end].Depth > depth {
+		end++
+	}
+	insert := end
+	for insert < len(todos) && todos[insert].Depth >= depth {
+		insert++
+	}
+	return insert - (end - index)
 }
 
 func moveResultIndex(todos []markdown.Todo, from, target int, after bool) int {
