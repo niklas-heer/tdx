@@ -38,3 +38,8 @@ presentations/example.todo.md
 # Optional Rust experiment and Python bytecode
 /experiments/rust-eval/rust-probe/target/
 __pycache__/
+
+# Website tools and generated deployment configuration
+/website/node_modules/
+/website/.wrangler/
+/.wrangler/
