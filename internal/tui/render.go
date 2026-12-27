@@ -14,9 +14,8 @@ import (
 
 // Pre-compiled regexes for inline code rendering (performance optimization)
 var (
-	linkOrCodeRe = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)|` + "`([^`]+)`")
-	priorityRe   = regexp.MustCompile(`!p(\d+)`)
-	dueRe        = regexp.MustCompile(`@due\((\d{4}-\d{2}-\d{2})\)`)
+	priorityRe = regexp.MustCompile(`!p(\d+)`)
+	dueRe      = regexp.MustCompile(`@due\((\d{4}-\d{2}-\d{2})\)`)
 )
 
 // RenderTaskText shows a task's links, code, tags, priorities and due dates.
@@ -51,17 +50,39 @@ func RenderTaskText(text string, checked bool, styles *StyleFuncsType) string {
 
 	var b strings.Builder
 	last := 0
-	for _, match := range linkOrCodeRe.FindAllStringSubmatchIndex(text, -1) {
-		b.WriteString(span(last, match[0], plain))
-		if match[2] >= 0 { // A link, as an OSC 8 hyperlink.
-			fmt.Fprintf(&b, "\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", text[match[4]:match[5]], span(match[2], match[3], styles.Cyan))
+	for _, part := range linksAndCode(text) {
+		b.WriteString(span(last, part.Start, plain))
+		if part.Kind == markdown.InlineLink { // As an OSC 8 hyperlink.
+			address := strings.ReplaceAll(text[part.Destination[0]:part.Destination[1]], " ", "%20")
+			fmt.Fprintf(&b, "\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", address, span(part.Text[0], part.Text[1], styles.Cyan))
 		} else {
-			b.WriteString(mark(styles.Code(" " + text[match[6]:match[7]] + " ")))
+			b.WriteString(mark(styles.Code(" " + text[part.Text[0]:part.Text[1]] + " ")))
 		}
-		last = match[1]
+		last = part.End
 	}
 	b.WriteString(span(last, len(text), plain))
 	return b.String()
+}
+
+// linksAndCode returns the links and code spans to style, in order. Code inside
+// a link label belongs to the link; links without a label or address stay text.
+func linksAndCode(text string) []markdown.InlineSpan {
+	var parts []markdown.InlineSpan
+	for _, span := range markdown.ScanInline(text) {
+		if span.Kind == markdown.InlineHTML {
+			continue
+		}
+		if span.Kind == markdown.InlineLink {
+			if span.Text[0] == span.Text[1] || span.Destination[0] == span.Destination[1] {
+				continue
+			}
+			for len(parts) > 0 && parts[len(parts)-1].Start > span.Start {
+				parts = parts[:len(parts)-1]
+			}
+		}
+		parts = append(parts, span)
+	}
+	return parts
 }
 
 // RenderHelp renders the help screen
