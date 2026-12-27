@@ -35,29 +35,114 @@ func ParseMetadata(content string) (*Metadata, string, error) {
 	yamlContent := matches[1]
 	contentWithoutFrontmatter := strings.TrimPrefix(content, matches[0])
 
-	// Decode each setting on its own. A key of another program, or one bad value,
-	// must not switch off the others: read-only protects the file from writes.
 	metadata := &Metadata{}
-	var settings map[string]yaml.Node
-	if err := yaml.Unmarshal([]byte(yamlContent), &settings); err != nil {
-		return metadata, contentWithoutFrontmatter, err
+	settings, err := frontmatterSettings(yamlContent)
+	problems := []error{err}
+	for _, setting := range settings {
+		problems = append(problems, metadata.set(setting.key, setting.value))
 	}
-	var problems []error
-	decode := func(key string, target any) {
-		if value, ok := settings[key]; ok {
-			if err := value.Decode(target); err != nil {
-				problems = append(problems, fmt.Errorf("%s: %w", key, err))
-			}
+	if manualSave := protection(settings, "manual-save"); manualSave != nil {
+		metadata.ReadOnly = manualSave // The newer name wins.
+	} else {
+		metadata.ReadOnly = protection(settings, "read-only")
+	}
+	return metadata, contentWithoutFrontmatter, errors.Join(problems...)
+}
+
+type setting struct {
+	key   string
+	value *yaml.Node // nil if the value is not valid YAML
+}
+
+// settingRegex matches a line that starts with one of tdx's own keys.
+var settingRegex = regexp.MustCompile(`(?m)^["']?(filter-done|max-visible|show-headings|word-wrap|read-only|manual-save)["']?[ \t]*:(?:[ \t].*)?\r?$`)
+
+// frontmatterSettings lists the top-level keys and values in order. Other
+// programs keep their own keys here, and one mistake among them must not switch
+// off read-only, so tdx's keys are still read from YAML that does not parse.
+func frontmatterSettings(content string) ([]setting, error) {
+	var document yaml.Node
+	err := yaml.Unmarshal([]byte(content), &document)
+	if err == nil {
+		return mappingSettings(&document), nil
+	}
+	var settings []setting
+	for _, match := range settingRegex.FindAllStringSubmatch(content, -1) {
+		var line yaml.Node
+		if yaml.Unmarshal([]byte(match[0]), &line) != nil {
+			settings = append(settings, setting{key: match[1]})
+			continue
+		}
+		settings = append(settings, mappingSettings(&line)...)
+	}
+	return settings, err
+}
+
+func mappingSettings(document *yaml.Node) (settings []setting) {
+	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
+		return nil
+	}
+	pairs := document.Content[0].Content
+	for i := 0; i+1 < len(pairs); i += 2 {
+		settings = append(settings, setting{pairs[i].Value, pairs[i+1]})
+	}
+	return settings
+}
+
+// set stores one setting. A value of the wrong type changes nothing.
+func (m *Metadata) set(key string, value *yaml.Node) error {
+	var err error
+	switch key {
+	case "filter-done":
+		err = decodeSetting(value, &m.FilterDone)
+	case "max-visible":
+		err = decodeSetting(value, &m.MaxVisible)
+	case "show-headings":
+		err = decodeSetting(value, &m.ShowHeadings)
+	case "word-wrap":
+		err = decodeSetting(value, &m.WordWrap)
+	case "read-only", "manual-save":
+		var ignored *bool // See protection.
+		err = decodeSetting(value, &ignored)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", key, err)
+	}
+	return nil
+}
+
+func decodeSetting[T any](value *yaml.Node, target **T) error {
+	if value == nil {
+		return errors.New("not valid YAML")
+	}
+	var decoded *T
+	if err := value.Decode(&decoded); err != nil {
+		return err
+	}
+	if decoded != nil {
+		*target = decoded
+	}
+	return nil
+}
+
+// protection reads read-only or manual-save, which guard the file from writes.
+// If the value is unclear, the file stays protected. It is nil if not set.
+func protection(settings []setting, key string) *bool {
+	var protected *bool
+	for _, setting := range settings {
+		if setting.key != key {
+			continue
+		}
+		var value *bool
+		if decodeSetting(setting.value, &value) != nil {
+			on := true
+			value = &on
+		}
+		if value != nil && (protected == nil || *value) {
+			protected = value
 		}
 	}
-	decode("filter-done", &metadata.FilterDone)
-	decode("max-visible", &metadata.MaxVisible)
-	decode("show-headings", &metadata.ShowHeadings)
-	decode("word-wrap", &metadata.WordWrap)
-	decode("read-only", &metadata.ReadOnly)
-	decode("manual-save", &metadata.ReadOnly) // The newer name wins.
-
-	return metadata, contentWithoutFrontmatter, errors.Join(problems...)
+	return protected
 }
 
 // SerializeMetadata adds YAML frontmatter to markdown content

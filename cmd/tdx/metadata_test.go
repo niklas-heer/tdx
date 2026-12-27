@@ -133,6 +133,15 @@ func TestMetadataParsing_OtherKeysAndBadValues(t *testing.T) {
 		"manual-save: true":                          true,
 		"read-only: true\nmanual-save: false":        false,
 		"title: Plan":                                false,
+		"read-only: true\nmanual-save: null":         true,
+		"read-only: true\ntitle: a\ntitle: b":        true,
+		"read-only: true\nread-only: false":          true,
+		"read-only: many":                            true,
+		"read-only: false\nmanual-save: [many]":      true,
+		"read-only: true\ntitle: many: colons":       true,
+		"\"read-only\": true # many: x\nbad: [":      true,
+		"manual-save: [many\ntitle: x":               true,
+		"title: many: colons":                        false,
 	} {
 		metadata, clean, err := markdown.ParseMetadata("---\n" + frontmatter + "\n---\n# Todos\n")
 		if got := metadata.GetBool("read-only", false); got != readOnly {
