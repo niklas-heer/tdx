@@ -722,7 +722,7 @@ tdx/
 
 ### Prerequisites
 
-- Go 1.27.1 (installed by mise)
+- Go 1.27.5 (installed by mise)
 - [mise](https://mise.jdx.dev) (tool versions and tasks)
 - Bash (use Git Bash on Windows)
 
@@ -879,4 +879,4 @@ description = "your todos, in markdown, done fast"
 
 MIT - see [LICENSE](LICENSE)
 
-The application and build containers use Go 1.27.1. Dagger's SDK module targets Go 1.26.7, the newest toolchain supported by Dagger 0.21.9's generator. Its OpenTelemetry logging packages retain compatibility pins because the current Dagger adapter does not support the newer logging API.
+The application and build containers use Go 1.27.5. Dagger's SDK module targets Go 1.26.7, the newest toolchain supported by Dagger 0.21.9's generator. Its OpenTelemetry logging packages retain compatibility pins because the current Dagger adapter does not support the newer logging API.
