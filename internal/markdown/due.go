@@ -1,8 +1,8 @@
 package markdown
 
 import (
+	"math"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 )
@@ -41,48 +41,27 @@ func ExtractDueDate(text string) *time.Time {
 	return earliestDate
 }
 
-// HasDueDate checks if the text contains a due date marker
-func HasDueDate(text string) bool {
-	return dueRegex.MatchString(text)
-}
-
-// RemoveDueDate removes all due date markers from the text
-// This is useful for display purposes if you want text without due date markers
-func RemoveDueDate(text string) string {
-	return strings.TrimSpace(dueRegex.ReplaceAllString(text, ""))
-}
-
-// GetDueDateMarker returns the first due date marker found in the text (e.g., "@due(2025-11-24)")
-// Returns empty string if no due date is set
-func GetDueDateMarker(text string) string {
-	match := dueRegex.FindString(text)
-	return match
-}
-
 // startOfDay returns the start of day (midnight) for the given time in local timezone
 func startOfDay(t time.Time) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
 }
 
+// DaysUntil returns how many calendar days lie between today and the due date.
+// It is negative for a date in the past.
+func DaysUntil(dueDate time.Time) int {
+	// Round, because a day with a clock change has 23 or 25 hours.
+	return int(math.Round(startOfDay(dueDate).Sub(startOfDay(time.Now())).Hours() / 24))
+}
+
 // IsOverdue checks if the due date is before today (start of day)
 func IsOverdue(dueDate *time.Time) bool {
-	if dueDate == nil {
-		return false
-	}
-	today := startOfDay(time.Now())
-	dueDay := startOfDay(*dueDate)
-	return dueDay.Before(today)
+	return dueDate != nil && DaysUntil(*dueDate) < 0
 }
 
 // IsDueToday checks if the due date is today
 func IsDueToday(dueDate *time.Time) bool {
-	if dueDate == nil {
-		return false
-	}
-	today := startOfDay(time.Now())
-	dueDay := startOfDay(*dueDate)
-	return dueDay.Equal(today)
+	return dueDate != nil && DaysUntil(*dueDate) == 0
 }
 
 // IsDueSoon checks if the due date is within the next N days (not including today, not overdue)
@@ -90,41 +69,8 @@ func IsDueSoon(dueDate *time.Time, days int) bool {
 	if dueDate == nil {
 		return false
 	}
-	today := startOfDay(time.Now())
-	dueDay := startOfDay(*dueDate)
-
-	// Not overdue and not today
-	if dueDay.Before(today) || dueDay.Equal(today) {
-		return false
-	}
-
-	// Within N days
-	deadline := today.AddDate(0, 0, days)
-	return dueDay.Before(deadline) || dueDay.Equal(deadline)
-}
-
-// GetAllDueDates returns all unique due dates from a list of todos, sorted chronologically
-func GetAllDueDates(todos []Todo) []time.Time {
-	dateSet := make(map[time.Time]bool)
-	for _, todo := range todos {
-		if todo.DueDate != nil {
-			// Normalize to start of day for comparison
-			normalized := todo.DueDate.Truncate(24 * time.Hour)
-			dateSet[normalized] = true
-		}
-	}
-
-	dates := make([]time.Time, 0, len(dateSet))
-	for date := range dateSet {
-		dates = append(dates, date)
-	}
-
-	// Sort chronologically (earliest first)
-	sort.Slice(dates, func(i, j int) bool {
-		return dates[i].Before(dates[j])
-	})
-
-	return dates
+	until := DaysUntil(*dueDate)
+	return until > 0 && until <= days
 }
 
 // Todo helper methods

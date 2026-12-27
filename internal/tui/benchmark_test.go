@@ -120,28 +120,6 @@ func BenchmarkGetVisibleTodos_FilterDone(b *testing.B) {
 	}
 }
 
-func BenchmarkFindNextVisibleTodo(b *testing.B) {
-	fm := &markdown.FileModel{Todos: generateTodos(100)}
-	m := New("/tmp/test.md", fm, false, false, -1, testConfig(), testStyles(), "")
-	m.FilterDone = true
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		m.findNextVisibleTodo(0)
-	}
-}
-
-func BenchmarkFindPreviousVisibleTodo(b *testing.B) {
-	fm := &markdown.FileModel{Todos: generateTodos(100)}
-	m := New("/tmp/test.md", fm, false, false, -1, testConfig(), testStyles(), "")
-	m.FilterDone = true
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		m.findPreviousVisibleTodo(99)
-	}
-}
-
 func BenchmarkProcessPipedInput_Navigation(b *testing.B) {
 	fm := &markdown.FileModel{Todos: generateTodos(100)}
 

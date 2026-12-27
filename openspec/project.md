@@ -20,4 +20,4 @@ Use conventional commits. Keep user documentation in README.md and docs; use Ope
 Run mise run check for local checks, mise run test:race for race detection, and mise run ci for the portable container pipeline. GitHub also validates native macOS and Windows behavior. Interactive tests use the piped harness with isolated configuration; terminal input changes additionally need a real PTY smoke test.
 
 ## Toolchain constraints
-The application and build container use Go 1.27.1. Dagger 0.21.9's generator supports Go 1.26.7 for its isolated module. The current Dagger telemetry adapter requires OpenTelemetry logging v0.16 compatibility pins. These exceptions are intentional until upstream supports the newer APIs.
+The application and build container use Go 1.27.5. Dagger 0.21.9's generator supports Go 1.26.7 for its isolated module. The current Dagger telemetry adapter requires OpenTelemetry logging v0.16 compatibility pins. These exceptions are intentional until upstream supports the newer APIs.

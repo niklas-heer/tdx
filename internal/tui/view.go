@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -116,6 +117,10 @@ func (m Model) renderView() string {
 	}
 	if overlay != "" {
 		overlay = fitFrame(overlay, m.TermWidth, m.frameHeight())
+		// In one or two rows, the status bar and section banner can crowd out the overlay.
+		if height := m.frameHeight(); height > 0 && height <= 2 {
+			return overlay
+		}
 		minHeight := max(11, lipgloss.Height(background), lipgloss.Height(overlay)+1)
 		if height := m.frameHeight(); height > 0 {
 			minHeight = min(minHeight, height)
@@ -971,162 +976,78 @@ func (m Model) renderRecentFilesOverlay() string {
 	return overlayStyle.Render(content)
 }
 
-// renderFilterOverlayCompact renders a compact modal filter selector
 func (m Model) renderFilterOverlayCompact() string {
-	var b strings.Builder
 	styles := m.Styles()
-
-	// Check if there are any tags to display
-	if len(m.AvailableTags) == 0 {
-		b.WriteString(styles.Dim("No tags available."))
-		b.WriteString("\n\n")
-		if m.FilterDone {
-			b.WriteString(styles.Dim("Try disabling 'filter-done' to see"))
-			b.WriteString("\n")
-			b.WriteString(styles.Dim("tags from completed todos."))
-			b.WriteString("\n\n")
-		}
-		b.WriteString(styles.Dim("esc close"))
-	} else {
-		// Display tags vertically in compact modal
-		maxTags := 8
-		displayCount := len(m.AvailableTags)
-		if displayCount > maxTags {
-			displayCount = maxTags
-		}
-
-		for i := 0; i < displayCount; i++ {
-			tag := m.AvailableTags[i]
-			isSelected := i == m.TagFilterCursor
-			isActive := false
-			for _, activeTag := range m.FilteredTags {
-				if activeTag == tag {
-					isActive = true
-					break
-				}
-			}
-
-			var marker string
-			if isSelected {
-				marker = styles.Cyan("→ ")
-			} else {
-				marker = "  "
-			}
-
-			var checkbox string
-			if isActive {
-				checkbox = styles.Green("[✓] ")
-			} else {
-				checkbox = styles.Dim("[ ] ")
-			}
-
-			tagText := styles.Cyan("#" + tag)
-			b.WriteString(marker + checkbox + tagText)
-			b.WriteString("\n")
-		}
-
-		// Add help text
-		b.WriteString("\n")
-		b.WriteString(styles.Dim("space toggle  c clear  esc done"))
-	}
-
-	// Style as compact modal
-	content := b.String()
-	overlayStyle := lipgloss.NewStyle().
-		BorderStyle(lipgloss.Border{
-			Top:         "─",
-			Bottom:      "─",
-			Left:        "│",
-			Right:       "│",
-			TopLeft:     "┌",
-			TopRight:    "┐",
-			BottomLeft:  "└",
-			BottomRight: "┘",
-		}).
-		BorderForeground(lipgloss.Color("#7aa2f7")).
-		Padding(0, 1)
-
-	return overlayStyle.Render(content)
+	return m.renderFilterMenu("tags", len(m.AvailableTags), m.TagFilterCursor, func(i int) (string, bool) {
+		tag := m.AvailableTags[i]
+		return styles.Cyan("#" + tag), slices.Contains(m.FilteredTags, tag)
+	})
 }
 
-// renderPriorityFilterOverlayCompact renders a compact modal priority filter selector
 func (m Model) renderPriorityFilterOverlayCompact() string {
-	var b strings.Builder
 	styles := m.Styles()
+	return m.renderFilterMenu("priorities", len(m.AvailablePriorities), m.PriorityFilterCursor, func(i int) (string, bool) {
+		priority := m.AvailablePriorities[i]
+		label := ColorizePriorities(fmt.Sprintf("!p%d", priority), styles.PriorityHigh, styles.PriorityMedium, styles.PriorityLow)
+		return label, slices.Contains(m.FilteredPriorities, priority)
+	})
+}
 
-	// Check if there are any priorities to display
-	if len(m.AvailablePriorities) == 0 {
-		b.WriteString(styles.Dim("No priorities available."))
-		b.WriteString("\n\n")
+func (m Model) renderFilterMenu(name string, total, cursor int, option func(int) (string, bool)) string {
+	styles := m.Styles()
+	height := m.frameHeight()
+	var b strings.Builder
+	if total == 0 {
+		b.WriteString(styles.Dim("No " + name + " available."))
 		if m.FilterDone {
-			b.WriteString(styles.Dim("Try disabling 'filter-done' to see"))
-			b.WriteString("\n")
-			b.WriteString(styles.Dim("priorities from completed todos."))
-			b.WriteString("\n\n")
+			b.WriteString("\n\n" + styles.Dim("Try disabling 'filter-done' to see"))
+			b.WriteString("\n" + styles.Dim(name+" from completed todos."))
 		}
-		b.WriteString(styles.Dim("esc close"))
+		b.WriteString("\n\n" + styles.Dim("esc close"))
 	} else {
-		// Display priorities vertically in compact modal
-		maxPriorities := 8
-		displayCount := len(m.AvailablePriorities)
-		if displayCount > maxPriorities {
-			displayCount = maxPriorities
-		}
-
-		for i := 0; i < displayCount; i++ {
-			priority := m.AvailablePriorities[i]
-			isSelected := i == m.PriorityFilterCursor
-			isActive := false
-			for _, activePriority := range m.FilteredPriorities {
-				if activePriority == priority {
-					isActive = true
-					break
-				}
+		// In short terminals drop the footer, then the border, before hiding the cursor.
+		showHelp := height == 0 || height >= 7
+		rows := 8
+		if height > 0 {
+			rows = max(1, height-2) // top and bottom borders
+			if showHelp {
+				rows -= 2 // blank line and key hints
 			}
-
-			var marker string
-			if isSelected {
+		}
+		start, end := viewportBounds(total, cursor, rows)
+		if rows >= 3 && start > 0 {
+			b.WriteString(styles.Dim(fmt.Sprintf("  ▲ %d more", start)) + "\n")
+		}
+		for i := start; i < end; i++ {
+			if i > start {
+				b.WriteByte('\n')
+			}
+			label, active := option(i)
+			marker := "  "
+			if i == cursor {
 				marker = styles.Cyan("→ ")
-			} else {
-				marker = "  "
 			}
-
-			var checkbox string
-			if isActive {
+			checkbox := styles.Dim("[ ] ")
+			if active {
 				checkbox = styles.Green("[✓] ")
-			} else {
-				checkbox = styles.Dim("[ ] ")
 			}
-
-			// Color the priority marker based on level
-			priorityText := fmt.Sprintf("!p%d", priority)
-			priorityText = ColorizePriorities(priorityText, styles.PriorityHigh, styles.PriorityMedium, styles.PriorityLow)
-			b.WriteString(marker + checkbox + priorityText)
-			b.WriteString("\n")
+			b.WriteString(marker + checkbox + label)
 		}
-
-		// Add help text
-		b.WriteString("\n")
-		b.WriteString(styles.Dim("space toggle  c clear  esc done"))
+		if rows >= 3 && end < total {
+			b.WriteString("\n" + styles.Dim(fmt.Sprintf("  ▼ %d more", total-end)))
+		}
+		if showHelp {
+			b.WriteString("\n\n" + styles.Dim("space toggle  c clear  esc done"))
+		}
 	}
-
-	// Style as compact modal
-	content := b.String()
-	overlayStyle := lipgloss.NewStyle().
-		BorderStyle(lipgloss.Border{
-			Top:         "─",
-			Bottom:      "─",
-			Left:        "│",
-			Right:       "│",
-			TopLeft:     "┌",
-			TopRight:    "┐",
-			BottomLeft:  "└",
-			BottomRight: "┘",
-		}).
+	if height > 0 && height < 3 {
+		return b.String()
+	}
+	return lipgloss.NewStyle().
+		Border(lipgloss.NormalBorder()).
 		BorderForeground(lipgloss.Color("#7aa2f7")).
-		Padding(0, 1)
-
-	return overlayStyle.Render(content)
+		Padding(0, 1).
+		Render(b.String())
 }
 
 // renderDiff renders a character-level diff using lipgloss ANSI colours.

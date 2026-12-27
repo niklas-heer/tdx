@@ -684,44 +684,6 @@ func TestGetVisibleTodos_FilterDone(t *testing.T) {
 	}
 }
 
-func TestFindNextVisibleTodo(t *testing.T) {
-	fm := &markdown.FileModel{
-		Todos: []markdown.Todo{
-			{Text: "Task 1", Checked: false},
-			{Text: "Task 2", Checked: true},
-			{Text: "Task 3", Checked: true},
-			{Text: "Task 4", Checked: false},
-		},
-	}
-	m := New("/tmp/test.md", fm, false, false, -1, testConfig(), testStyles(), "")
-	m.FilterDone = true
-
-	next := m.findNextVisibleTodo(0)
-
-	if next != 3 {
-		t.Errorf("Next visible after 0 should be 3 (skipping checked), got %d", next)
-	}
-}
-
-func TestFindPreviousVisibleTodo(t *testing.T) {
-	fm := &markdown.FileModel{
-		Todos: []markdown.Todo{
-			{Text: "Task 1", Checked: false},
-			{Text: "Task 2", Checked: true},
-			{Text: "Task 3", Checked: true},
-			{Text: "Task 4", Checked: false},
-		},
-	}
-	m := New("/tmp/test.md", fm, false, false, -1, testConfig(), testStyles(), "")
-	m.FilterDone = true
-
-	prev := m.findPreviousVisibleTodo(3)
-
-	if prev != 0 {
-		t.Errorf("Previous visible before 3 should be 0 (skipping checked), got %d", prev)
-	}
-}
-
 func TestIsTodoVisible_NoFilters(t *testing.T) {
 	fm := &markdown.FileModel{
 		Todos: []markdown.Todo{

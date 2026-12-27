@@ -2,46 +2,44 @@ package markdown
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
-// tagRegex matches hashtags at the end of todo text
-// Format: #tag (alphanumeric, dash, underscore)
-var tagRegex = regexp.MustCompile(`#([a-zA-Z0-9_-]+)`)
+// tagRegex matches hashtags: letters and digits of any script, dash, underscore.
+var tagRegex = regexp.MustCompile(`#([\p{L}\p{M}\p{N}_-]+)`)
+
+// FindTags returns the byte ranges of the hashtags in text. A # inside a word,
+// a web address or a code span, such as https://example.com/page#part, C# or
+// `#fff`, does not start a tag.
+func FindTags(text string) [][2]int {
+	if !strings.ContainsRune(text, '#') {
+		return nil
+	}
+	var tags [][2]int
+	for _, match := range tagRegex.FindAllStringIndex(text, -1) {
+		before, _ := utf8.DecodeLastRuneInString(text[:match[0]])
+		if match[0] > 0 && (unicode.IsLetter(before) || unicode.IsDigit(before) || strings.ContainsRune("/_-.?=&%#+`", before)) {
+			continue
+		}
+		tags = append(tags, [2]int{match[0], match[1]})
+	}
+	return tags
+}
 
 // ExtractTags extracts all tags from todo text
 // Tags are hashtags like #urgent #backend
 func ExtractTags(text string) []string {
-	if !strings.ContainsRune(text, '#') {
-		return []string{}
-	}
-	matches := tagRegex.FindAllStringSubmatch(text, -1)
-	if len(matches) == 0 {
-		return []string{}
-	}
-
-	tags := make([]string, 0, len(matches))
-	seen := make(map[string]bool)
-
-	for _, match := range matches {
-		if len(match) > 1 {
-			tag := match[1] // Extract the tag without the # prefix
-			// Deduplicate tags
-			if !seen[tag] {
-				tags = append(tags, tag)
-				seen[tag] = true
-			}
+	tags := []string{}
+	for _, match := range FindTags(text) {
+		if tag := text[match[0]+1 : match[1]]; !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
 		}
 	}
-
 	return tags
-}
-
-// RemoveTags removes all tags from the text
-// This is useful if you want to display text without tags
-func RemoveTags(text string) string {
-	return strings.TrimSpace(tagRegex.ReplaceAllString(text, ""))
 }
 
 // HasTag checks if a todo has a specific tag

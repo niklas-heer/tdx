@@ -123,11 +123,3 @@ func (c SystemClipboard) execute(copying bool, input string) (string, error) {
 }
 func (c SystemClipboard) Copy(text string) error { _, err := c.execute(true, text); return err }
 func (c SystemClipboard) Paste() (string, error) { return c.execute(false, "") }
-
-// Legacy wrappers retain source compatibility for existing callers.
-func CopyToClipboard(text string) { _ = (SystemClipboard{}).Copy(text) }
-func PasteFromClipboard() string {
-	text, _ := (SystemClipboard{}).Paste()
-	text, _, _ = strings.Cut(strings.TrimRight(text, "\r\n"), "\n")
-	return text
-}

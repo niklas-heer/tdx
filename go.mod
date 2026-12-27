@@ -2,6 +2,8 @@ module github.com/niklas-heer/tdx
 
 go 1.27.1
 
+toolchain go1.27.5
+
 require (
 	charm.land/bubbletea/v2 v2.0.9
 	charm.land/lipgloss/v2 v2.0.6
