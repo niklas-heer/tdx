@@ -4,7 +4,6 @@
 // tdx through website/parity.mjs after changing it.
 
 const TASK = /^(\s*[-*] \[)([ xX])(\] )(.*)$/;
-const MARK = /(#[a-zA-Z0-9_-]+|!p\d+|@due\(\d{4}-\d{2}-\d{2}\))/;
 export const DUE = [
   ["overdue", "Overdue", "Past due date"],
   ["today", "Today", "Due today"],
@@ -55,6 +54,48 @@ export function start(text, now = new Date()) {
   return { ...session, tags: [], priorities: [], text, history: [], now };
 }
 
+// FindTags in internal/markdown/tags.go. A # inside a word, a web address, a
+// link destination or a code span does not start a tag.
+const TAG = /#[\p{L}\p{M}\p{N}_-]+/gu;
+const INSIDE = /[\p{L}\p{M}\p{N}/_\-.?=&%#+]$/u;
+const ADDRESS = /\]\((?:[^()]|\([^()]*\))*\)|(?:\w[\w+.-]*:\/\/|www\.)[^\t\n\f\r <>]+/g;
+const MARK = /!p\d+|@due\(\d{4}-\d{2}-\d{2}\)/g;
+const ranges = (text, pattern) => [...text.matchAll(pattern)].map((m) => [m.index, m.index + m[0].length]);
+
+/** Code spans lie between two runs of equally many backticks. */
+function codeSpans(text) {
+  const runs = ranges(text, /`+/g);
+  const spans = [];
+  for (let i = 0; i < runs.length; i++) {
+    const [from, to] = runs[i];
+    const end = runs.findIndex(([a, b], j) => j > i && b - a === to - from);
+    if (end < 0) continue;
+    spans.push([from, runs[end][1]]);
+    i = end;
+  }
+  return spans;
+}
+
+function findTags(text) {
+  if (!text.includes("#")) return [];
+  const excluded = [...codeSpans(text), ...ranges(text, ADDRESS)];
+  return ranges(text, TAG).filter(
+    ([at]) => !INSIDE.test(text.slice(0, at)) && !excluded.some(([from, to]) => at >= from && at < to),
+  );
+}
+
+/** Splits a title so that every second part is a tag, a priority or a due date. */
+function parts(title) {
+  const found = [...findTags(title), ...ranges(title, MARK)].sort(([a], [b]) => a - b);
+  const split = [];
+  let last = 0;
+  for (const [from, to] of found) {
+    split.push(title.slice(last, from), title.slice(from, to));
+    last = to;
+  }
+  return [...split, title.slice(last)];
+}
+
 export function tasks(text) {
   const found = [];
   text.split("\n").forEach((line, index) => {
@@ -65,7 +106,7 @@ export function tasks(text) {
       line: index,
       title,
       done: match[2] !== " ",
-      tags: [...title.matchAll(/#([a-zA-Z0-9_-]+)/g)].map((m) => m[1]),
+      tags: findTags(title).map(([from, to]) => title.slice(from + 1, to)),
       priority: Number(/!p(\d+)/.exec(title)?.[1] ?? 0),
       due: /@due\(([\d-]+)\)/.exec(title)?.[1] ?? "",
     });
@@ -75,7 +116,7 @@ export function tasks(text) {
 
 /** A task's words without its tag, priority and date. */
 export const plain = (title) =>
-  title.split(MARK).filter((_, i) => i % 2 === 0).join(" ").replace(/\s+/g, " ").trim();
+  parts(title).filter((_, i) => i % 2 === 0).join(" ").replace(/\s+/g, " ").trim();
 
 function matchesDue(state, due) {
   if (!state.due) return true;
@@ -89,8 +130,9 @@ function matchesDue(state, due) {
 
 /** Positions of the tasks that the filters leave on screen. */
 export function visible(state) {
+  const chosen = state.tags.map((tag) => tag.toLowerCase());
   return tasks(state.text).flatMap((task, i) =>
-    (!state.tags.length || task.tags.some((tag) => state.tags.includes(tag))) &&
+    (!chosen.length || task.tags.some((tag) => chosen.includes(tag.toLowerCase()))) &&
     (!state.priorities.length || state.priorities.includes(task.priority)) &&
     matchesDue(state, task.due)
       ? [i]
@@ -110,14 +152,15 @@ export function options(state) {
   return [];
 }
 
-// tdx keeps a hidden task selected until the next j or k. The demo selects the
-// nearest visible one, so that Space always has a task to check.
+// adjustSelectionForFilter in tdx: when the selected task is hidden, select the
+// nearest visible one, or the first task when none is visible.
 function settle(state) {
   const shown = visible(state);
-  if (shown.length && !shown.includes(state.selected))
-    state.selected = shown.reduce((best, i) =>
-      Math.abs(i - state.selected) < Math.abs(best - state.selected) ? i : best,
-    );
+  if (shown.includes(state.selected)) return;
+  state.selected = shown.reduce(
+    (best, i) => (Math.abs(i - state.selected) < Math.abs(best - state.selected) ? i : best),
+    shown[0] ?? 0,
+  );
 }
 
 function choose(state) {
@@ -161,7 +204,7 @@ export function press(state, key) {
   }
   if (state.mode !== "list") return pressFilter(state, key);
 
-  if (/^[1-9]$/.test(key)) {
+  if (/^[1-9]$/.test(key) || (key === "0" && state.count)) {
     state.count += key;
     return { type: "count" };
   }
@@ -250,7 +293,7 @@ function truncate(row, columns) {
 
 function title(state, task) {
   const today = day(state.now);
-  return task.title.split(MARK).flatMap((part, i) => {
+  return parts(task.title).flatMap((part, i) => {
     if (!part) return [];
     if (i % 2 === 0) return [[part, task.done && i === 0 ? "violet" : ""]];
     if (part[0] === "#") return [[part, "tag"]];
@@ -312,7 +355,7 @@ function list(state, columns) {
 const HELP = [
   ["NAVIGATION", [["j", "Down"], ["k", "Up"], ["5j", "Jump 5 down"], ["s", "Sections / projects"], ["S", "Show all sections"], ["/", "Search"], ["t", "Filter tags"], ["p", "Filter priority"], ["D", "Filter due date"]]],
   ["EDITING", [["␣", "Toggle"], ["n", "New after"], ["N", "New at end"], ["e", "Edit"], ["d", "Delete"], ["c", "Copy"], ["m", "Move"], ["Tab", "Indent"], ["S-Tab", "Outdent"]]],
-  ["OTHER", [["u", "Undo"], ["r", "Recent files"], ["?", "Help"], ["esc", "Quit"]]],
+  ["OTHER", [["u", "Undo"], ["r", "Recent files"], [":", "Commands"], ["?", "Help"], ["esc", "Quit"]]],
 ];
 
 function help(version) {

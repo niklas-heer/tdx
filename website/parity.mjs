@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { press, sample, screen, start, visible } from "./public/tdx.js";
+import { press, sample, screen, start } from "./public/tdx.js";
 
 const binary = resolve(process.argv[2] ?? "tdx");
 const version = execFileSync(binary, ["--version"], { encoding: "utf8" }).trim().replace(/^tdx v/, "");
@@ -20,6 +20,10 @@ const keys = [
   "t", "j", "k", "space", "down", "space", "t", "c", "esc",
   "p", "enter", "j", "space", "k", "p", "space", "D", "j", "j", "space", "k", "D", "c", "esc",
   "t", "j", "j", "space", "p", "j", "j", "space", "t", "c", "esc", "p", "c", "esc",
+  // Counts with zeros, and counts larger than the list.
+  "g", "g", "1", "0", "j", "2", "0", "k", "0", "j", "9", "0", "0", "down", "1", "0", "0", "up",
+  // A filter that hides the selected task, then keys that act on the new one.
+  "G", "t", "space", "space", "u", "j", "p", "space", "k", "p", "c", "esc", "t", "c", "esc",
   "?", "?", "u", "up", "up", "up", "esc",
 ];
 
@@ -46,25 +50,11 @@ try {
     await pause(300);
     tmux("send-keys", "tdx todo.md", "Enter");
     await pause(1200);
-    let apart = false;
     for (const key of ["", ...keys]) {
       if (key) {
-        const selected = state.selected;
         tmux("send-keys", names[key] ?? key);
         press(state, key);
-        // The one intended difference: tdx keeps a task selected that a new
-        // filter hides, the demo selects a visible one. Meet at the top as
-        // soon as both show a list again.
-        apart ||= key !== "u" && !visible(state).includes(selected);
-        if (apart && state.mode === "list" && visible(state).length) {
-          apart = false;
-          await pause(150); // Escape and g in one go would arrive as Alt+g.
-          tmux("send-keys", "g", "g");
-          press(state, "g");
-          press(state, "g");
-        }
       }
-      if (apart && visible(state).length) continue;
       const { rows, over, at } = screen(state, columns, height, version);
       const expected = text(rows);
       text(over).forEach((line, i) => {

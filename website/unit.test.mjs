@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { diff, press, sample, screen, start, tap, tasks, visible } from "./public/tdx.js";
+import { diff, plain, press, sample, screen, start, tap, tasks, visible } from "./public/tdx.js";
 import worker from "./worker.mjs";
 
 const now = new Date(2026, 11, 30, 23, 30); // Due dates cross the year.
@@ -35,6 +35,57 @@ test("counts, gg and G move as in tdx and stop at the ends", () => {
   assert.equal(run("G", "g", "g").selected, 0);
   assert.equal(run("9", "9", "j", "j").selected, 7);
   assert.equal(run("k").selected, 0);
+  assert.equal(run("G", "1", "0", "k").selected, 0, "A count can hold a zero");
+  assert.equal(run("1", "0", "0", "j").selected, 7);
+  assert.equal(run("0", "j").selected, 1, "A zero alone is not a count");
+});
+
+test("tags follow the rule of tdx", () => {
+  for (const [title, tags] of [
+    ["Fix #größe und #ÜBUNG", ["größe", "ÜBUNG"]],
+    ["買う #買い物 #тест #v2_beta-1", ["買い物", "тест", "v2_beta-1"]],
+    ["Accent #cafe\u0301", ["cafe\u0301"]],
+    ["See https://example.com/page#part and https://example.com/#top", []],
+    ["Learn C# and F#sharp, use `#fff`", []],
+    ["a#b ##c x=#d", []],
+    ["(#one) #two, #three.", ["one", "two", "three"]],
+    // From internal/markdown/tags_test.go.
+    ["(#a) #b, #c-d_e; tags:#f", ["a", "b", "c-d_e", "f"]],
+    ["Set `color: #fff` or ``a `#b` c`` #css", ["css"]],
+    ["See [jump](#install) or [a](b#c 'd #e')", []],
+    ["See https://x.y/a;#install, www.x.y/a;#b", []],
+    ["See https://x.y/Go_(game)#History #go", ["go"]],
+    ["cafe\u0301#menu [docs](https://x)#tag", ["tag"]],
+    ["a lone ` before #tag", ["tag"]],
+    ["#one#two", ["one"]],
+  ]) {
+    const [task] = tasks("- [ ] " + title);
+    assert.deepEqual(task.tags, tags, title);
+    const [, row] = screen(start("- [ ] " + title), 200, 10, "1").rows;
+    const drawn = row.spans.filter(([, name]) => name === "tag").map(([part]) => part);
+    assert.deepEqual(drawn, tags.map((tag) => "#" + tag), "Highlighted in " + title);
+  }
+  assert.equal(plain("Learn C# #größe !p1"), "Learn C#");
+});
+
+test("a tag filter shows tasks with any chosen tag and ignores case", () => {
+  const state = start("- [ ] a #Api\n- [ ] b #api\n- [ ] c #web\n- [ ] d\n");
+  for (const key of ["t", "space"]) press(state, key);
+  assert.deepEqual([state.tags, visible(state)], [["Api"], [0, 1]]);
+  for (const key of ["t", "j", "j", "space"]) press(state, key);
+  assert.deepEqual(visible(state), [0, 1, 2]);
+});
+
+test("a filter that hides the selected task selects the nearest visible one", () => {
+  assert.equal(run("j", "p", "j", "j", "space").selected, 2);
+  assert.equal(run("G", "t", "space").selected, 2);
+  assert.equal(run("5", "j", "t", "j", "space").selected, 3, "tdx takes the first of two equally near tasks");
+  const state = run("G", "t", "j", "space", "D", "space");
+  assert.deepEqual([state.selected, visible(state).length], [0, 0], "Nothing visible selects the first task");
+  press(state, "D");
+  press(state, "c");
+  assert.equal(state.selected, 3, "Clearing a filter selects a visible task");
+  assert.equal(tasks(state.text)[state.selected].title, "Tag the beta #release");
 });
 
 test("filters narrow the list, combine, clear and leave the file alone", () => {
