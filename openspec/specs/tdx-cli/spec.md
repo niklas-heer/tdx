@@ -299,7 +299,7 @@ The tag and priority menus SHALL keep the selected option visible during navigat
 - **THEN** the menu SHALL keep the selected option in view without changing the selection
 
 ### Requirement: Hashtag recognition
-A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_`. A `#` inside a code span, a link destination or a web address, or directly after a letter, mark, digit or web-address punctuation, SHALL NOT start a tag. Listing, filtering, JSON output and highlighting SHALL use the same rule.
+A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_`. A `#` inside a code span, a link destination or a web address, or directly after a letter, mark, digit or web-address punctuation, SHALL NOT start a tag. Code spans and links SHALL be recognized by the rules of CommonMark, also when they nest. Listing, filtering, JSON output and highlighting SHALL use the same rule.
 
 #### Scenario: Tag with non-ASCII letters
 - **WHEN** a task contains `#größe`
@@ -310,7 +310,7 @@ A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_
 - **THEN** neither SHALL add a tag
 
 ### Requirement: Selection stays on a visible task
-Setting or clearing a filter, editing, sorting and deleting SHALL leave the cursor on a visible task when one exists. Reloading a changed file, automatically or with `:reload`, SHALL keep the cursor on the selected task, telling equal tasks apart by their section and parent. Every key SHALL act on the task that the cursor marks.
+Setting or clearing a filter, editing, sorting and deleting SHALL leave the cursor on a visible task when one exists. Reloading a changed file, automatically or with `:reload`, SHALL keep the cursor on the selected task, telling equal tasks apart by their section and parent, also when another task was renamed or added in the same change. Every key SHALL act on the task that the cursor marks.
 
 #### Scenario: Filter hides the selected task
 - **WHEN** a user chooses a filter that hides the selected task
@@ -325,7 +325,7 @@ Setting or clearing a filter, editing, sorting and deleting SHALL leave the curs
 - **THEN** the cursor SHALL stay on the renamed task under Work
 
 ### Requirement: Frontmatter settings are independent
-An unknown frontmatter key or an invalid value SHALL NOT switch off the other settings. `manual-save` SHALL be accepted as the newer name of `read-only` and SHALL win when both are set.
+An unknown frontmatter key or an invalid value SHALL NOT switch off the other settings. `manual-save` SHALL be accepted as the newer name of `read-only` and SHALL win when both are set. If the value of either is unclear, the file SHALL be protected. Settings SHALL also be read when another line of the frontmatter is invalid. When the file changes while it is open, the settings that changed SHALL apply at once.
 
 #### Scenario: Frontmatter shared with another program
 - **WHEN** a file sets `title: Plan` and `read-only: true`

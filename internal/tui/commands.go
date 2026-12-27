@@ -34,6 +34,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 					return
 				}
 				m.InvalidateDocumentTree()
+				m.adjustSelectionForFilter()
 				m.writeIfPersist()
 			},
 		},
@@ -46,6 +47,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 					return
 				}
 				m.InvalidateDocumentTree()
+				m.adjustSelectionForFilter()
 				m.writeIfPersist()
 			},
 		},

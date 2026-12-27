@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,8 +153,17 @@ func TestReloadKeepsEqualTasksApart(t *testing.T) {
 		"both ends changed": {twice, "# Home\n\n- [ ] New\n- [ ] Pay\n\n# Work\n\n- [ ] Pay\n- [ ] More\n", 1, 2},
 		"moved to a section": {"# A\n\n- [ ] x\n- [ ] y\n\n# B\n\n- [ ] z\n",
 			"# A\n\n- [ ] y\n\n# B\n\n- [ ] z\n- [ ] x\n", 0, 2},
-		"deleted": {"- [ ] a\n- [ ] b\n- [ ] c\n", "- [ ] a\n- [ ] c\n", 1, 1},
-		"emptied": {"- [ ] a\n- [ ] b\n", "# Nothing\n", 1, 0},
+		"added above and renamed":      {twice, "- [ ] New\n\n# Home\n\n- [ ] Pay\n\n# Work\n\n- [ ] Pay Friday\n", 1, 2},
+		"added in section and renamed": {twice, "# Home\n\n- [ ] New\n- [ ] Pay\n\n# Work\n\n- [ ] Call\n- [ ] Pay Friday\n", 1, 3},
+		"section renamed too":          {twice, "# New\n\n- [ ] Pay\n\n# Home\n\n- [ ] Pay\n\n# Works\n\n- [ ] Pay Friday\n", 1, 2},
+		"subtask renamed": {"- [ ] Home\n  - [ ] Pay\n- [ ] Work\n  - [ ] Pay\n",
+			"- [ ] New\n- [ ] Home\n  - [ ] Pay\n- [ ] Work\n  - [ ] Pay Friday\n", 3, 4},
+		"first of two equal deleted":   {"- [x] Pay\n- [ ] Pay\n", "- [ ] Pay\n", 1, 0},
+		"equal parents":                {"- [ ] P\n  - [ ] a\n- [ ] P\n  - [ ] b\n- [ ] z\n", "- [ ] P\n  - [ ] b\n- [ ] z\n", 2, 0},
+		"last subtask deleted":         {"- [ ] a\n- [ ] P\n  - [ ] x\n- [ ] z\n", "- [ ] a\n- [ ] P\n- [ ] z\n", 2, 1},
+		"only task in section deleted": {twice, "# Home\n\n- [ ] Pay\n\n# Work\n", 1, 0},
+		"deleted":                      {"- [ ] a\n- [ ] b\n- [ ] c\n", "- [ ] a\n- [ ] c\n", 1, 1},
+		"emptied":                      {"- [ ] a\n- [ ] b\n", "# Nothing\n", 1, 0},
 	} {
 		for _, command := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
@@ -209,5 +219,102 @@ func TestFailedEditsKeepUndoHistory(t *testing.T) {
 	m.ProcessPipedInput([]byte(" " + strings.Repeat("\t", 2*editor.HistoryLimit) + "e\ru"))
 	if got, _ := os.ReadFile(path); string(got) != "- [ ] one\n- [ ] two\n" {
 		t.Fatalf("undo did not restore the task:\n%s", got)
+	}
+}
+
+func TestReloadAppliesChangedSettings(t *testing.T) {
+	m, path := openTestFile(t, "---\nword-wrap: true\n---\n- [ ] one\n- [x] two\n")
+	m.WordWrap = false // Chosen in this session.
+	for _, tt := range []struct {
+		settings           string
+		readOnly, headings bool
+		visible            int
+	}{
+		{"word-wrap: true\nread-only: true\nshow-headings: true\nmax-visible: 3", true, true, 3},
+		{"word-wrap: true", false, false, -1},
+	} {
+		if err := os.WriteFile(path, []byte("---\n"+tt.settings+"\n---\n- [ ] one\n- [x] two\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m.reloadIfChanged()
+		if m.ReadOnly != tt.readOnly || m.ShowHeadings != tt.headings || m.MaxVisibleOverride != tt.visible || m.WordWrap {
+			t.Fatalf("%q: read-only %v, headings %v, visible %d, wrap %v", tt.settings, m.ReadOnly, m.ShowHeadings, m.MaxVisibleOverride, m.WordWrap)
+		}
+	}
+	m.Config().Flags.ReadOnly, m.ReadOnly = true, true
+	if err := os.WriteFile(path, []byte("---\nread-only: false\n---\n- [ ] one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if m.reloadIfChanged(); !m.ReadOnly {
+		t.Fatal("a reload switched off the --read-only flag")
+	}
+}
+
+func TestVersionRestoreIsOneUndoStep(t *testing.T) {
+	const old = "- [ ] old\n"
+	for snapshot, want := range map[string]string{old: "- [x] one\n- [ ] two\n", "- [x] one\n- [ ] two\n": "- [ ] one\n- [ ] two\n"} {
+		m, path := openTestFile(t, "- [ ] one\n- [ ] two\n")
+		m.ProcessPipedInput([]byte(" "))
+		m.Config().ReadVersionFunc = func(string, int64) (string, error) { return snapshot, nil }
+		m.VersionsList = []VersionInfo{{ID: 1}}
+		restored, _ := m.restoreSelectedVersion()
+		m = restored.(Model)
+		m.ProcessPipedInput([]byte("u"))
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Errorf("after restoring %q, undo gave %q, want %q", snapshot, got, want)
+		}
+	}
+}
+
+func TestEditsUnderAFilterKeepAVisibleSelection(t *testing.T) {
+	for name, tt := range map[string]struct{ content, keys string }{
+		"new task without the tag": {"- [ ] a #x\n- [ ] b\n", "t nplain\r"},
+		"new task at the end":      {"- [ ] a #x\n- [ ] b\n", "t Nplain\r"},
+		"check all":                {"- [x] a\n- [ ] b\n- [ ] c #x\n", ":filter-done\r:check-all\r:uncheck-all\r"},
+		"move under a filter":      {"- [ ] a #x\n- [ ] b\n- [ ] c #x\n", "t mj\r"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := openTestFile(t, tt.content)
+			m.ProcessPipedInput([]byte(tt.keys))
+			if !m.isTodoVisible(m.SelectedIndex) {
+				t.Fatalf("task %d is selected but hidden", m.SelectedIndex)
+			}
+		})
+	}
+}
+
+func TestRenderedLinksAndCodeMatchTheTags(t *testing.T) {
+	styles := testStyles()
+	styles.Tag = func(s string) string { return "<tag:" + s + ">" }
+	styles.Code = func(s string) string { return "<code:" + s + ">" }
+	for text, want := range map[string]string{
+		"`` one #tag `":        "`` one <tag:#tag> `",
+		"``a `#b` c`` #d":      "<code: a `#b` c > <tag:#d>",
+		"[link](a(b)#tag) x":   "\x1b]8;;a(b)#tag\x1b\\link\x1b]8;;\x1b\\ x",
+		"[link](<a b>)":        "\x1b]8;;a%20b\x1b\\link\x1b]8;;\x1b\\",
+		"[](a) and [b]() stay": "[](a) and [b]() stay",
+	} {
+		if got := RenderTaskText(text, false, styles); got != want {
+			t.Errorf("RenderTaskText(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+// Following the cursor must not make a large reload slow.
+func BenchmarkReloadLargeFile(b *testing.B) {
+	line := func(prefix string) string {
+		var text strings.Builder
+		for i := range 5000 {
+			fmt.Fprintf(&text, "- [ ] %s %d\n", prefix, i)
+		}
+		return text.String()
+	}
+	for name, after := range map[string]string{"rewritten": line("other"), "same text": strings.Repeat("- [ ] task\n", 5000)} {
+		old, next := newOutline(markdown.ParseMarkdown(line("task"))), newOutline(markdown.ParseMarkdown(after))
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				matchOutlines(old, next)
+			}
+		})
 	}
 }
