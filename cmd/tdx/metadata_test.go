@@ -166,6 +166,49 @@ func TestMetadataParsing_OtherKeysAndBadValues(t *testing.T) {
 	}
 }
 
+// Frontmatter that does not parse must never unlock a file that the config
+// protects.
+func TestBrokenFrontmatterKeepsTheDefault(t *testing.T) {
+	for _, frontmatter := range []string{
+		"title: Plan # read-only: false\nbad: [",
+		"plugin:\n  read-only: false\nbad: [",
+		"note: \"use manual-save: false\"\nbad: [",
+		"read-only: false\nbad: [",
+	} {
+		metadata, _, err := markdown.ParseMetadata("---\n" + frontmatter + "\n---\n- [ ] a\n")
+		if err == nil || !metadata.GetBool("read-only", true) {
+			t.Errorf("%q lifted the default protection (error %v)", frontmatter, err)
+		}
+	}
+}
+
+func TestFrontmatterAtTheEndOfTheFile(t *testing.T) {
+	for _, end := range []string{"---", "---  ", "---\n", "---\r\n"} {
+		metadata, clean, err := markdown.ParseMetadata("---\nread-only: true\n" + end)
+		if err != nil || clean != "" || !metadata.GetBool("read-only", false) {
+			t.Errorf("%q: read-only %v, rest %q, error %v", end, metadata.GetBool("read-only", false), clean, err)
+		}
+	}
+}
+
+func TestAddingToAFileThatIsOnlyFrontmatter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.md")
+	if err := os.WriteFile(path, []byte("---\ntitle: x\n---"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := markdown.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := markdown.SerializeMarkdown(file); got != "---\ntitle: x\n---" {
+		t.Fatalf("reading changed the file to %q", got)
+	}
+	file.AddTodoItem("New", false)
+	if got := markdown.SerializeMarkdown(file); got != "---\ntitle: x\n---\n- [ ] New\n" {
+		t.Fatalf("adding a task gave %q", got)
+	}
+}
+
 func TestMetadataSerialization_Empty(t *testing.T) {
 	metadata := &markdown.Metadata{}
 	content := "# Todos\n\n- [ ] Task one\n"
