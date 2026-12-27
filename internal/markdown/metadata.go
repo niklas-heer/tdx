@@ -101,13 +101,14 @@ func mappingSettings(node *yaml.Node, seen map[*yaml.Node]bool) (settings []sett
 }
 
 var (
-	commentRegex    = regexp.MustCompile(`(?m)(?:^|[ \t])#.*$`)
+	commentRegex    = regexp.MustCompile(`(?m)^[ \t]*#.*$`)
 	protectionRegex = regexp.MustCompile(`(?:read-only|manual-save)["']?\s*:\s*([^\s,}]*)`)
 )
 
 // protectionInBrokenYAML looks for read-only and manual-save in frontmatter that
 // does not parse. It cannot tell which of them count, so any value but a plain
-// false protects the file.
+// false protects the file. Only whole lines are safe to skip as comments: a #
+// further on may be part of a quoted text.
 func protectionInBrokenYAML(content string) *bool {
 	var protected *bool
 	for _, match := range protectionRegex.FindAllStringSubmatch(commentRegex.ReplaceAllString(content, ""), -1) {

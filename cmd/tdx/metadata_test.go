@@ -148,6 +148,8 @@ func TestMetadataParsing_OtherKeysAndBadValues(t *testing.T) {
 		"read-only:\n  true\ntitle: [":                             true,
 		"  read-only: true\n  title: [":                            true,
 		"read-only: true\nplugin:\n  manual-save: false\ntitle: [": true,
+		"{title: \"Issue #1\", read-only: true, title: [}":         true,
+		"read-only: false # why\ntitle: [":                         false,
 		"read-only: false\ntitle: [":                               false,
 		"# read-only: true\ntitle: [":                              false,
 	} {

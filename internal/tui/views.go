@@ -59,11 +59,12 @@ func (m *Model) applyView(name string, v config.SavedView) {
 	m.ShowHeadings = v.ShowHeadings
 	m.SectionFocus = 0
 	m.FoldedSections = nil
+	refs, oldRefs := m.sectionRefs(), m.sectionRefsAs(oldSpelling)
 	if v.Focus != nil {
-		m.SectionFocus = m.findSection(*v.Focus) + 1
+		m.SectionFocus = findSection(*v.Focus, refs, oldRefs) + 1
 	}
 	for _, fold := range v.Folded {
-		if i := m.findSection(fold); i >= 0 {
+		if i := findSection(fold, refs, oldRefs); i >= 0 {
 			if m.FoldedSections == nil {
 				m.FoldedSections = map[int]bool{}
 			}
@@ -77,13 +78,15 @@ func (m *Model) applyView(name string, v config.SavedView) {
 	m.adjustSelectionForFilter()
 }
 
-// findSection returns the index of a saved section, or -1.
-func (m *Model) findSection(saved config.SectionRef) int {
-	same := func(ref config.SectionRef) bool { return reflect.DeepEqual(ref, saved) }
-	if i := slices.IndexFunc(m.sectionRefs(), same); i >= 0 {
-		return i
+// findSection returns the index of a saved section in the first list that has
+// it, or -1.
+func findSection(saved config.SectionRef, lists ...[]config.SectionRef) int {
+	for _, refs := range lists {
+		if i := slices.IndexFunc(refs, func(ref config.SectionRef) bool { return reflect.DeepEqual(ref, saved) }); i >= 0 {
+			return i
+		}
 	}
-	return slices.IndexFunc(m.sectionRefsAs(oldSpelling), same)
+	return -1
 }
 
 // oldSpelling writes a heading as versions up to 0.15 did, which saved views may
