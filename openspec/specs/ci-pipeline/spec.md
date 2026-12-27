@@ -92,7 +92,7 @@ The Dagger pipeline SHALL calculate repository test coverage and produce the exi
 - **AND** the badge commit SHALL not trigger an endless workflow loop
 
 ### Requirement: Configured release validation
-The pipeline SHALL validate the version configured in tdx.toml using synchronized Go and tooling versions, including all supported release targets. The project SHALL remain on the 0.x release line until an explicit decision to stabilize 1.0.
+The pipeline SHALL validate the version configured in tdx.toml using synchronized Go and tooling versions, including all supported release targets. A change that breaks existing files, commands, flags, exit codes, JSON fields or settings SHALL need a new major version.
 #### Scenario: Build a release candidate
 - **WHEN** release artifacts are built
 - **THEN** all target binaries SHALL embed the version from tdx.toml

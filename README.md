@@ -109,7 +109,7 @@ Each JSON task contains:
 | `tags`, `priority` | Tag array (empty is `[]`); priority `0` means unset |
 | `due_date` | `YYYY-MM-DD` or `null` |
 
-Indexes are positions, **not persistent IDs**: re-query after inserting, deleting, reordering, or externally editing tasks before using an index in a write command. JSON goes only to stdout; errors go to stderr with exit code 1. Successful commands exit 0. The existing array shape and field meanings are retained. Consumers should ignore additional fields. Removing or changing a field's type or meaning requires an explicitly versioned contract and migration guidance, including during pre-1.0 development.
+Indexes are positions, **not persistent IDs**: re-query after inserting, deleting, reordering, or externally editing tasks before using an index in a write command. JSON goes only to stdout; errors go to stderr with exit code 1. Successful commands exit 0. The existing array shape and field meanings are retained. Consumers should ignore additional fields. Removing or changing a field's type or meaning requires a new major version and migration guidance.
 
 ### Guard scripts against intervening edits
 

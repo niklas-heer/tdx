@@ -2,6 +2,31 @@
 // Strings are plain text; the only markup is `code` and [text](https://...).
 export default [
   {
+    version: "1.0.0",
+    date: "2026-12-27",
+    title: "Stable, with safer keys and files",
+    before: [
+      "tdx no longer reads a `#` in code, links, web addresses or `C#` as a tag, and letters of every script count. This also changes `list --tag` and the `tags` field in JSON.",
+      "`read-only: true` now works next to other frontmatter keys, such as `title`. A script that writes to such a file gets an error until you remove the setting.",
+    ],
+    new: [
+      "Files, commands, flags, exit codes, JSON fields and settings now stay compatible in every 1.x release.",
+      "This website has a changelog. Choose your version to see what is new for you.",
+      "A file's frontmatter accepts `manual-save`, the newer name of `read-only`.",
+    ],
+    fixed: [
+      "Keys act on the task you marked. After a filtered search or `Shift+Tab`, `d` could delete a different one.",
+      "When another program changes the file, the cursor stays on the same task, even if tasks move or share their text.",
+      "Undoing a restored version, `:force-save` and switching files no longer write to a read-only file.",
+      "`10j` moves ten tasks. The zero used to be dropped.",
+      "`u` always undoes a real change.",
+      "`Tab` and `Shift+Tab` work in manual-save mode.",
+      "A file change while the section list is open no longer crashes tdx.",
+      "Due dates no longer shift in time zones where the clock changes at midnight.",
+      "tdx is built with Go 1.27.5, which fixes a security problem in reading JSON ([GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038)).",
+    ],
+  },
+  {
     version: "0.15.6",
     date: "2026-12-27",
     title: "Due date colors follow your local calendar",

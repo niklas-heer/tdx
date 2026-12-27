@@ -1,6 +1,6 @@
 # Releasing tdx
 
-tdx remains pre-1.0. A 1.0 release requires a separate stabilization decision. GitHub shows the [latest release](https://github.com/niklas-heer/tdx/releases/latest).
+tdx follows [semantic versioning](https://semver.org/). A change that breaks existing files, commands, flags, exit codes, JSON fields or settings needs a new major version; the [1.0.0 notes](docs/releases/1.0.0.md) list what stays stable. GitHub shows the [latest release](https://github.com/niklas-heer/tdx/releases/latest).
 
 ## 1. Prepare the release
 
