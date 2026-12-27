@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -124,140 +125,6 @@ func TestExtractDueDate_MultipleDates(t *testing.T) {
 				if gotStr != tt.expected {
 					t.Errorf("ExtractDueDate(%q) = %s, want %s", tt.text, gotStr, tt.expected)
 				}
-			}
-		})
-	}
-}
-
-func TestHasDueDate(t *testing.T) {
-	tests := []struct {
-		name     string
-		text     string
-		expected bool
-	}{
-		{
-			name:     "has due date",
-			text:     "Task @due(2025-11-29)",
-			expected: true,
-		},
-		{
-			name:     "no due date",
-			text:     "Regular task",
-			expected: false,
-		},
-		{
-			name:     "empty string",
-			text:     "",
-			expected: false,
-		},
-		{
-			name:     "similar but not due date - missing @",
-			text:     "Task due(2025-11-29)",
-			expected: false,
-		},
-		{
-			name:     "similar but not due date - wrong format",
-			text:     "Task @due(11-29-2025)",
-			expected: false,
-		},
-		{
-			name:     "at-mention not due date",
-			text:     "Task @someone",
-			expected: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := HasDueDate(tt.text)
-			if got != tt.expected {
-				t.Errorf("HasDueDate(%q) = %v, want %v", tt.text, got, tt.expected)
-			}
-		})
-	}
-}
-
-func TestRemoveDueDate(t *testing.T) {
-	tests := []struct {
-		name     string
-		text     string
-		expected string
-	}{
-		{
-			name:     "remove due date at end",
-			text:     "Submit report @due(2025-11-29)",
-			expected: "Submit report",
-		},
-		{
-			name:     "remove due date at start",
-			text:     "@due(2025-12-01) Plan party",
-			expected: "Plan party",
-		},
-		{
-			name:     "remove due date in middle",
-			text:     "Fix bug @due(2025-11-30) urgently",
-			expected: "Fix bug  urgently",
-		},
-		{
-			name:     "remove multiple due dates",
-			text:     "Task @due(2025-11-20) @due(2025-11-25)",
-			expected: "Task",
-		},
-		{
-			name:     "no due date to remove",
-			text:     "Regular task",
-			expected: "Regular task",
-		},
-		{
-			name:     "preserve tags when removing due date",
-			text:     "Fix bug @due(2025-11-30) #urgent",
-			expected: "Fix bug  #urgent",
-		},
-		{
-			name:     "preserve priority when removing due date",
-			text:     "Fix bug !p1 @due(2025-11-30)",
-			expected: "Fix bug !p1",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := RemoveDueDate(tt.text)
-			if got != tt.expected {
-				t.Errorf("RemoveDueDate(%q) = %q, want %q", tt.text, got, tt.expected)
-			}
-		})
-	}
-}
-
-func TestGetDueDateMarker(t *testing.T) {
-	tests := []struct {
-		name     string
-		text     string
-		expected string
-	}{
-		{
-			name:     "get due date marker",
-			text:     "Submit report @due(2025-11-29)",
-			expected: "@due(2025-11-29)",
-		},
-		{
-			name:     "no marker",
-			text:     "Regular task",
-			expected: "",
-		},
-		{
-			name:     "multiple - returns first",
-			text:     "Task @due(2025-11-20) @due(2025-11-25)",
-			expected: "@due(2025-11-20)",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := GetDueDateMarker(tt.text)
-			if got != tt.expected {
-				t.Errorf("GetDueDateMarker(%q) = %q, want %q", tt.text, got, tt.expected)
 			}
 		})
 	}
@@ -422,74 +289,6 @@ func TestIsDueSoon(t *testing.T) {
 			got := IsDueSoon(tt.dueDate, tt.days)
 			if got != tt.expected {
 				t.Errorf("IsDueSoon(%v, %d) = %v, want %v", tt.dueDate, tt.days, got, tt.expected)
-			}
-		})
-	}
-}
-
-func TestGetAllDueDates(t *testing.T) {
-	date1, _ := time.Parse("2006-01-02", "2025-11-20")
-	date2, _ := time.Parse("2006-01-02", "2025-11-25")
-	date3, _ := time.Parse("2006-01-02", "2025-12-01")
-
-	tests := []struct {
-		name     string
-		todos    []Todo
-		expected []string // YYYY-MM-DD format
-	}{
-		{
-			name: "single due date",
-			todos: []Todo{
-				{Text: "Task 1 @due(2025-11-20)", DueDate: &date1},
-				{Text: "Task 2", DueDate: nil},
-			},
-			expected: []string{"2025-11-20"},
-		},
-		{
-			name: "multiple due dates sorted",
-			todos: []Todo{
-				{Text: "Task 1 @due(2025-12-01)", DueDate: &date3},
-				{Text: "Task 2 @due(2025-11-20)", DueDate: &date1},
-				{Text: "Task 3 @due(2025-11-25)", DueDate: &date2},
-			},
-			expected: []string{"2025-11-20", "2025-11-25", "2025-12-01"},
-		},
-		{
-			name: "duplicate due dates",
-			todos: []Todo{
-				{Text: "Task 1 @due(2025-11-20)", DueDate: &date1},
-				{Text: "Task 2 @due(2025-11-20)", DueDate: &date1},
-				{Text: "Task 3 @due(2025-11-25)", DueDate: &date2},
-			},
-			expected: []string{"2025-11-20", "2025-11-25"},
-		},
-		{
-			name: "no due dates",
-			todos: []Todo{
-				{Text: "Task 1", DueDate: nil},
-				{Text: "Task 2", DueDate: nil},
-			},
-			expected: []string{},
-		},
-		{
-			name:     "empty todos",
-			todos:    []Todo{},
-			expected: []string{},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := GetAllDueDates(tt.todos)
-			if len(got) != len(tt.expected) {
-				t.Errorf("GetAllDueDates() = %d items, want %d", len(got), len(tt.expected))
-				return
-			}
-			for i, v := range got {
-				gotStr := v.Format("2006-01-02")
-				if gotStr != tt.expected[i] {
-					t.Errorf("GetAllDueDates()[%d] = %s, want %s", i, gotStr, tt.expected[i])
-				}
 			}
 		})
 	}
@@ -709,16 +508,40 @@ func BenchmarkExtractDueDate(b *testing.B) {
 	}
 }
 
-func BenchmarkHasDueDate(b *testing.B) {
-	text := "Fix critical bug !p1 @due(2025-11-30) #urgent #backend"
-	for i := 0; i < b.N; i++ {
-		HasDueDate(text)
-	}
-}
-
 func BenchmarkIsOverdue(b *testing.B) {
 	yesterday := time.Now().AddDate(0, 0, -1)
 	for i := 0; i < b.N; i++ {
 		IsOverdue(&yesterday)
+	}
+}
+
+func TestDaysUntilAcrossClockChanges(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skip(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		original := time.Local
+		time.Local = berlin
+		defer func() { time.Local = original }()
+		// The clock starts on 2000-01-01; both clock changes of 2000 lie ahead.
+		for days, date := range map[int]string{-1: "1999-12-31", 0: "2000-01-01", 86: "2000-03-27", 303: "2000-10-30"} {
+			if due := ExtractDueDate("@due(" + date + ")"); DaysUntil(*due) != days {
+				t.Errorf("DaysUntil(%s) = %d, want %d", date, DaysUntil(*due), days)
+			}
+		}
+	})
+}
+
+func TestDueDateOnADayWithoutMidnight(t *testing.T) {
+	santiago, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Skip(err)
+	}
+	original := time.Local
+	time.Local = santiago
+	defer func() { time.Local = original }()
+	if got := ExtractDueDate("@due(2026-09-06)").Format("2006-01-02"); got != "2026-09-06" {
+		t.Errorf("due date became %s", got)
 	}
 }

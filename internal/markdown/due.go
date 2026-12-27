@@ -2,7 +2,6 @@ package markdown
 
 import (
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 )
@@ -14,7 +13,8 @@ var dueRegex = regexp.MustCompile(`@due\((\d{4}-\d{2}-\d{2})\)`)
 // ExtractDueDate extracts the due date from todo text.
 // Returns nil if no due date is set or if the date is invalid.
 // If multiple due dates exist, returns the earliest one.
-// The returned time is in local timezone at midnight.
+// The returned time stands for a calendar date, not a moment: use its year,
+// month and day.
 func ExtractDueDate(text string) *time.Time {
 	if !strings.ContainsRune(text, '@') {
 		return nil
@@ -28,8 +28,8 @@ func ExtractDueDate(text string) *time.Time {
 	for _, match := range matches {
 		if len(match) > 1 {
 			dateStr := match[1]
-			// Parse in local timezone to ensure correct date comparisons
-			parsedDate, err := time.ParseInLocation("2006-01-02", dateStr, time.Local)
+			// UTC, because some local days have no midnight.
+			parsedDate, err := time.Parse("2006-01-02", dateStr)
 			if err == nil {
 				if earliestDate == nil || parsedDate.Before(*earliestDate) {
 					earliestDate = &parsedDate
@@ -41,48 +41,26 @@ func ExtractDueDate(text string) *time.Time {
 	return earliestDate
 }
 
-// HasDueDate checks if the text contains a due date marker
-func HasDueDate(text string) bool {
-	return dueRegex.MatchString(text)
-}
-
-// RemoveDueDate removes all due date markers from the text
-// This is useful for display purposes if you want text without due date markers
-func RemoveDueDate(text string) string {
-	return strings.TrimSpace(dueRegex.ReplaceAllString(text, ""))
-}
-
-// GetDueDateMarker returns the first due date marker found in the text (e.g., "@due(2025-11-24)")
-// Returns empty string if no due date is set
-func GetDueDateMarker(text string) string {
-	match := dueRegex.FindString(text)
-	return match
-}
-
-// startOfDay returns the start of day (midnight) for the given time in local timezone
-func startOfDay(t time.Time) time.Time {
+// dayNumber counts calendar days, so that clock changes cannot shift a date.
+func dayNumber(t time.Time) int64 {
 	y, m, d := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / (24 * 60 * 60)
+}
+
+// DaysUntil returns how many calendar days lie between today and the due date.
+// It is negative for a date in the past.
+func DaysUntil(dueDate time.Time) int {
+	return int(dayNumber(dueDate) - dayNumber(time.Now()))
 }
 
 // IsOverdue checks if the due date is before today (start of day)
 func IsOverdue(dueDate *time.Time) bool {
-	if dueDate == nil {
-		return false
-	}
-	today := startOfDay(time.Now())
-	dueDay := startOfDay(*dueDate)
-	return dueDay.Before(today)
+	return dueDate != nil && DaysUntil(*dueDate) < 0
 }
 
 // IsDueToday checks if the due date is today
 func IsDueToday(dueDate *time.Time) bool {
-	if dueDate == nil {
-		return false
-	}
-	today := startOfDay(time.Now())
-	dueDay := startOfDay(*dueDate)
-	return dueDay.Equal(today)
+	return dueDate != nil && DaysUntil(*dueDate) == 0
 }
 
 // IsDueSoon checks if the due date is within the next N days (not including today, not overdue)
@@ -90,41 +68,8 @@ func IsDueSoon(dueDate *time.Time, days int) bool {
 	if dueDate == nil {
 		return false
 	}
-	today := startOfDay(time.Now())
-	dueDay := startOfDay(*dueDate)
-
-	// Not overdue and not today
-	if dueDay.Before(today) || dueDay.Equal(today) {
-		return false
-	}
-
-	// Within N days
-	deadline := today.AddDate(0, 0, days)
-	return dueDay.Before(deadline) || dueDay.Equal(deadline)
-}
-
-// GetAllDueDates returns all unique due dates from a list of todos, sorted chronologically
-func GetAllDueDates(todos []Todo) []time.Time {
-	dateSet := make(map[time.Time]bool)
-	for _, todo := range todos {
-		if todo.DueDate != nil {
-			// Normalize to start of day for comparison
-			normalized := todo.DueDate.Truncate(24 * time.Hour)
-			dateSet[normalized] = true
-		}
-	}
-
-	dates := make([]time.Time, 0, len(dateSet))
-	for date := range dateSet {
-		dates = append(dates, date)
-	}
-
-	// Sort chronologically (earliest first)
-	sort.Slice(dates, func(i, j int) bool {
-		return dates[i].Before(dates[j])
-	})
-
-	return dates
+	until := DaysUntil(*dueDate)
+	return until > 0 && until <= days
 }
 
 // Todo helper methods

@@ -76,3 +76,10 @@ Task and heading edits SHALL retain unrelated Markdown content, including refere
 - **WHEN** an unfiltered move would cross the boundary of the selected task's parent
 - **THEN** the task and its descendants SHALL retain their position and nesting
 - **AND** moving among siblings SHALL move the complete subtree without changing its depth
+
+### Requirement: Undo changes the document
+One undo key press in the TUI SHALL restore the latest earlier state that differs from the current document. When no such state exists, the TUI SHALL leave the document unchanged. An edit that fails or changes nothing SHALL NOT take up one of the retained undo steps.
+
+#### Scenario: Undo after an edit that changed nothing
+- **WHEN** a user completes a task, presses an indent key that has no effect, and then undoes
+- **THEN** the first undo SHALL restore the unfinished task

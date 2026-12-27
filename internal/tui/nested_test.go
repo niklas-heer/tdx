@@ -147,24 +147,15 @@ func TestHandleKey_IndentOutdentRoundTrip(t *testing.T) {
 	}
 }
 
-func TestHandleKey_IndentReadOnlyMode(t *testing.T) {
-	content := `# Todos
-
-- [ ] Task 1
-- [ ] Task 2
-`
-	fm := markdown.ParseMarkdown(content)
-	m := New("/tmp/test.md", fm, true, false, -1, testConfig(), testStyles(), "") // Read-only
-	m.SelectedIndex = 1
-
-	// Press Tab - should be ignored in read-only mode
-	msg := tea.KeyPressMsg{Code: tea.KeyTab}
-	result, _ := m.handleKey(msg)
-	m = result.(Model)
-
-	// Task 2 should still be at depth 0
-	if m.FileModel.Todos[1].Depth != 0 {
-		t.Errorf("Task 2 depth = %d, want 0 (should not change in read-only)", m.FileModel.Todos[1].Depth)
+func TestIndentInManualSaveModeStaysInMemory(t *testing.T) {
+	m, path := openTestFile(t, "- [ ] Task 1\n- [ ] Task 2\n")
+	m.ReadOnly = true
+	m.ProcessPipedInput([]byte("j\t"))
+	if m.Err != nil || m.FileModel.Todos[1].Depth != 1 {
+		t.Fatalf("depth = %d, err = %v; want an indented task", m.FileModel.Todos[1].Depth, m.Err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "- [ ] Task 1\n- [ ] Task 2\n" {
+		t.Fatalf("manual save wrote the file:\n%s", got)
 	}
 }
 

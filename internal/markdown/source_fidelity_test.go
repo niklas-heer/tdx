@@ -105,7 +105,7 @@ func TestCheckboxAfterStructuralEdits(t *testing.T) {
 func TestCloneRetainsPendingReorder(t *testing.T) {
 	fm := ParseMarkdown("# Work\n\n- [x] first\n- [ ] second\n")
 	fm.Todos[0], fm.Todos[1] = fm.Todos[1], fm.Todos[0]
-	RebuildFileStructure(fm)
+	fm.dirty = true
 	clone := fm.Clone()
 	result := ParseMarkdown(SerializeMarkdown(clone))
 	if result.Todos[0].Text != "second" || result.Todos[0].Checked || result.Todos[1].Text != "first" || !result.Todos[1].Checked {

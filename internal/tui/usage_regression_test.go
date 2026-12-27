@@ -15,7 +15,7 @@ func TestCancelKeepsFullUndoHistory(t *testing.T) {
 			m := New("", markdown.ParseMarkdown("# Work\n\n- [ ] original\n"), true, false, -1, testConfig(), testStyles(), "")
 			key := func(code rune) { next, _ := m.Update(tea.KeyPressMsg{Code: code}); m = next.(Model) }
 			for i := 0; i < 100; i++ {
-				m.saveHistory()
+				m.history.Push(&m.FileModel)
 				if err := m.FileModel.UpdateTodoItem(0, fmt.Sprint(i), false); err != nil {
 					t.Fatal(err)
 				}

@@ -276,7 +276,7 @@ tdx
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | Move down / up |
+| `j` / `k` | Move down / up; a number first moves that many tasks (`10j`) |
 | `gg` | Go to first item |
 | `G` | Go to last item |
 | `Space` / `Enter` | Toggle completion |
@@ -339,7 +339,7 @@ Start tdx with `--manual-save`, `-r`, or `--read-only` for workflows where you w
 tdx -r checklist.md
 ```
 
-The status bar displays `MANUAL SAVE`. Use `:save` to save when ready, or `:manual-save` (legacy alias `:read-only`) to enable automatic saving. This mode permits temporary task edits. CLI commands that change tasks are rejected while manual save is on, decided in the same order as other settings: a flag, then the file's `read-only` setting, then `config.toml`. The preferred global setting is `[defaults] manual_save = true`; an explicitly set `manual_save` overrides the legacy `read_only` setting.
+The status bar displays `MANUAL SAVE`. Use `:save` to save when ready, or `:manual-save` (legacy alias `:read-only`) to enable automatic saving. This mode permits temporary task edits, including indenting and outdenting. CLI commands that change tasks are rejected while manual save is on, decided in the same order as other settings: a flag, then the file's `read-only` setting, then `config.toml`. The preferred global setting is `[defaults] manual_save = true`; an explicitly set `manual_save` overrides the legacy `read_only` setting.
 
 **Vim-style navigation:**
 - `5j` - Move down 5 lines
@@ -383,7 +383,9 @@ Press `t` to open tag filter mode:
 - Clear all filters with `c`
 - Press `Esc` when done
 
-Active tag filters are shown in the status bar. Todos are automatically filtered to show only matching items.
+Tags can use letters and digits of any script, such as `#größe` or `#買い物`, plus `-` and `_`. A `#` inside a word, web address or code span does not start a tag, so `C#`, `https://example.com/page#part` and `` `#fff` `` stay plain text.
+
+Active tag filters are shown in the status bar. Todos are automatically filtered to show only matching items. If a filter hides the selected task, the cursor moves to the nearest visible one.
 
 **Priorities:**
 
@@ -728,7 +730,7 @@ tdx/
 
 ### Prerequisites
 
-- Go 1.27.1 (installed by mise)
+- Go 1.27.5 (installed by mise)
 - [mise](https://mise.jdx.dev) (tool versions and tasks)
 - Bash (use Git Bash on Windows)
 
@@ -885,4 +887,4 @@ description = "your todos, in markdown, done fast"
 
 MIT - see [LICENSE](LICENSE)
 
-The application and build containers use Go 1.27.1. Dagger's SDK module targets Go 1.26.7, the newest toolchain supported by Dagger 0.21.9's generator. Its OpenTelemetry logging packages retain compatibility pins because the current Dagger adapter does not support the newer logging API.
+The application and build containers use Go 1.27.5. Dagger's SDK module targets Go 1.26.7, the newest toolchain supported by Dagger 0.21.9's generator. Its OpenTelemetry logging packages retain compatibility pins because the current Dagger adapter does not support the newer logging API.

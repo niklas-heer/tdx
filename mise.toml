@@ -2,7 +2,7 @@
 shell = "bash -e -o pipefail -c"
 
 [tools]
-go = "1.27.1"
+go = "1.27.5"
 
 [tasks.setup]
 description = "Install project tools and download Go modules"
@@ -54,7 +54,7 @@ run = "go vet ./..."
 
 [tasks.lint]
 description = "Run pinned golangci-lint"
-tools.golangci-lint = "2.13.2"
+tools.golangci-lint = "2.16.0"
 run = "golangci-lint run --timeout=5m"
 
 [tasks."ci-workflows"]

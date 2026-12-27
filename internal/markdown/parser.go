@@ -64,13 +64,8 @@ func (store Store) ReadFile(filePath string) (*FileModel, error) {
 		return fm, nil
 	}
 
-	// Parse metadata first
-	metadata, contentWithoutMeta, metaErr := ParseMetadata(content)
-	if metaErr != nil {
-		// Log warning but continue with empty metadata
-		// The error is logged but doesn't block file loading
-		metadata = &Metadata{}
-	}
+	// A bad setting does not stop the file from opening; the valid ones apply.
+	metadata, contentWithoutMeta, _ := ParseMetadata(content)
 
 	fm := ParseMarkdown(contentWithoutMeta)
 	fm.FilePath = filePath
@@ -180,6 +175,9 @@ func SerializeMarkdown(fm *FileModel) string {
 
 	// Preserve unfamiliar keys, comments and formatting unless settings changed.
 	if fm.rawFrontmatter != "" && reflect.DeepEqual(fm.Metadata, fm.loadedMetadata) {
+		if content != "" && !strings.HasSuffix(fm.rawFrontmatter, "\n") {
+			return fm.rawFrontmatter + "\n" + content // The file ended here.
+		}
 		return fm.rawFrontmatter + content
 	}
 
@@ -591,19 +589,6 @@ func (fm *FileModel) RestoreContent(snapshot *FileModel) {
 	*fm = *restored
 }
 
-// RebuildFileStructure reconstructs Lines from Todos, preserving non-todo content
-// This uses AST to preserve all structure perfectly
-func RebuildFileStructure(fm *FileModel) {
-	if fm.ast == nil {
-		rebuildFileStructureLegacy(fm)
-		return
-	}
-
-	// With AST, we don't need to rebuild - the AST is already correct
-	// Just mark as dirty so it gets synced on next save
-	fm.dirty = true
-}
-
 // Legacy fallback functions for when AST is not available
 
 func serializeMarkdownLegacy(fm *FileModel) string {
@@ -678,72 +663,6 @@ func serializeMarkdownLegacy(fm *FileModel) string {
 		output += "\n"
 	}
 	return output
-}
-
-func rebuildFileStructureLegacy(fm *FileModel) {
-	// Find all todo lines in the current file (before modification)
-	oldTodoLines := make(map[int]bool)
-	for i, line := range fm.Lines {
-		if strings.HasPrefix(line, "- [ ] ") || strings.HasPrefix(line, "- [x] ") {
-			oldTodoLines[i] = true
-		}
-	}
-
-	if len(oldTodoLines) == 0 {
-		// No original todos, just append new ones at the end
-		for i := range fm.Todos {
-			fm.Todos[i].Index = i + 1
-			fm.Todos[i].LineNo = len(fm.Lines)
-			var line string
-			if fm.Todos[i].Checked {
-				line = fmt.Sprintf("- [x] %s", fm.Todos[i].Text)
-			} else {
-				line = fmt.Sprintf("- [ ] %s", fm.Todos[i].Text)
-			}
-			fm.Lines = append(fm.Lines, line)
-		}
-		return
-	}
-
-	// Find first and last todo positions
-	firstTodoLine := len(fm.Lines)
-	lastTodoLine := -1
-	for lineNo := range oldTodoLines {
-		if lineNo < firstTodoLine {
-			firstTodoLine = lineNo
-		}
-		if lineNo > lastTodoLine {
-			lastTodoLine = lineNo
-		}
-	}
-
-	// Rebuild: keep non-todo lines, insert new todos at original position
-	var newLines []string
-
-	// Keep everything before first todo
-	for i := 0; i < firstTodoLine; i++ {
-		newLines = append(newLines, fm.Lines[i])
-	}
-
-	// Insert new todos
-	for i := range fm.Todos {
-		fm.Todos[i].Index = i + 1
-		fm.Todos[i].LineNo = len(newLines)
-		var line string
-		if fm.Todos[i].Checked {
-			line = fmt.Sprintf("- [x] %s", fm.Todos[i].Text)
-		} else {
-			line = fmt.Sprintf("- [ ] %s", fm.Todos[i].Text)
-		}
-		newLines = append(newLines, line)
-	}
-
-	// Keep everything after the last original todo line
-	for i := lastTodoLine + 1; i < len(fm.Lines); i++ {
-		newLines = append(newLines, fm.Lines[i])
-	}
-
-	fm.Lines = newLines
 }
 
 // ReadFile uses a hook-free store.

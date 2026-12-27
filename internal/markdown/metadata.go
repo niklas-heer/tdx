@@ -2,6 +2,8 @@ package markdown
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -19,7 +21,7 @@ type Metadata struct {
 
 // frontmatterRegex matches YAML frontmatter at the start of a file
 // Format: ---\n...yaml...\n---\n
-var frontmatterRegex = regexp.MustCompile(`(?s)^---\s*\n(.*?)\n---\s*\n`)
+var frontmatterRegex = regexp.MustCompile(`(?s)^---\s*\n(.*?)\n---(?:\s*\n|\s*\z)`)
 
 // ParseMetadata extracts YAML frontmatter from markdown content
 // Returns the metadata and the content without frontmatter
@@ -33,16 +35,142 @@ func ParseMetadata(content string) (*Metadata, string, error) {
 	yamlContent := matches[1]
 	contentWithoutFrontmatter := strings.TrimPrefix(content, matches[0])
 
-	var metadata Metadata
-	decoder := yaml.NewDecoder(bytes.NewBufferString(yamlContent))
-	decoder.KnownFields(true) // Reject unknown fields to catch typos
-
-	if err := decoder.Decode(&metadata); err != nil {
-		// Return empty metadata but still strip frontmatter to avoid parse issues
-		return &Metadata{}, contentWithoutFrontmatter, err
+	metadata := &Metadata{}
+	var document yaml.Node
+	if err := yaml.Unmarshal([]byte(yamlContent), &document); err != nil {
+		metadata.ReadOnly = protectionInBrokenYAML(yamlContent)
+		return metadata, contentWithoutFrontmatter, err
 	}
+	var settings []setting
+	if len(document.Content) > 0 {
+		settings = mappingSettings(document.Content[0], map[*yaml.Node]bool{})
+	}
+	var problems []error
+	for _, setting := range settings {
+		problems = append(problems, metadata.set(setting.key, setting.value))
+	}
+	if manualSave := protection(settings, "manual-save"); manualSave != nil {
+		metadata.ReadOnly = manualSave // The newer name wins.
+	} else {
+		metadata.ReadOnly = protection(settings, "read-only")
+	}
+	return metadata, contentWithoutFrontmatter, errors.Join(problems...)
+}
 
-	return &metadata, contentWithoutFrontmatter, nil
+type setting struct {
+	key   string
+	value *yaml.Node
+}
+
+// mappingSettings lists the keys and values of a mapping, and those it takes
+// over from others with <<. Its own keys win.
+func mappingSettings(node *yaml.Node, seen map[*yaml.Node]bool) (settings []setting) {
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	if node.Kind != yaml.MappingNode || seen[node] {
+		return nil
+	}
+	seen[node] = true
+	own := map[string]bool{}
+	var merged []*yaml.Node
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		switch {
+		case key.Tag != "!!merge":
+			settings = append(settings, setting{key.Value, value})
+			own[key.Value] = true
+		case value.Kind == yaml.SequenceNode:
+			merged = append(merged, value.Content...)
+		default:
+			merged = append(merged, value)
+		}
+	}
+	for _, other := range merged {
+		found := mappingSettings(other, seen)
+		for _, setting := range found {
+			if !own[setting.key] {
+				settings = append(settings, setting)
+			}
+		}
+		for _, setting := range found {
+			own[setting.key] = true // The first mapping wins.
+		}
+	}
+	return settings
+}
+
+var (
+	commentRegex    = regexp.MustCompile(`(?m)^[ \t]*#.*$`)
+	protectionRegex = regexp.MustCompile(`(?:read-only|manual-save)["']?\s*:\s*([^\s,}]*)`)
+)
+
+// protectionInBrokenYAML looks for read-only and manual-save in frontmatter that
+// does not parse. It cannot tell which of them count. Any value but a plain
+// false protects the file, and nothing in here lifts the configured protection.
+// Only whole lines are safe to skip as comments: a # further on may be part of a
+// quoted text.
+func protectionInBrokenYAML(content string) *bool {
+	for _, match := range protectionRegex.FindAllStringSubmatch(commentRegex.ReplaceAllString(content, ""), -1) {
+		if !strings.EqualFold(match[1], "false") {
+			protected := true
+			return &protected
+		}
+	}
+	return nil
+}
+
+// set stores one setting. A value of the wrong type changes nothing.
+func (m *Metadata) set(key string, value *yaml.Node) error {
+	var err error
+	switch key {
+	case "filter-done":
+		err = decodeSetting(value, &m.FilterDone)
+	case "max-visible":
+		err = decodeSetting(value, &m.MaxVisible)
+	case "show-headings":
+		err = decodeSetting(value, &m.ShowHeadings)
+	case "word-wrap":
+		err = decodeSetting(value, &m.WordWrap)
+	case "read-only", "manual-save":
+		var ignored *bool // See protection.
+		err = decodeSetting(value, &ignored)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", key, err)
+	}
+	return nil
+}
+
+func decodeSetting[T any](value *yaml.Node, target **T) error {
+	var decoded *T
+	if err := value.Decode(&decoded); err != nil {
+		return err
+	}
+	if decoded != nil {
+		*target = decoded
+	}
+	return nil
+}
+
+// protection reads read-only or manual-save, which guard the file from writes.
+// If the value is unclear, the file stays protected. It is nil if not set.
+func protection(settings []setting, key string) *bool {
+	var protected *bool
+	for _, setting := range settings {
+		if setting.key != key {
+			continue
+		}
+		var value *bool
+		if decodeSetting(setting.value, &value) != nil {
+			on := true
+			value = &on
+		}
+		if value != nil && (protected == nil || *value) {
+			protected = value
+		}
+	}
+	return protected
 }
 
 // SerializeMetadata adds YAML frontmatter to markdown content

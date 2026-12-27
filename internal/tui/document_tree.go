@@ -399,9 +399,3 @@ func (tree *DocumentTree) DeleteSelected() int {
 
 	return deletedIdx
 }
-
-// SyncToModel is deprecated - movement now uses direct AST operations via MoveTodoItem
-// This method is kept for backward compatibility but should not be used
-func (tree *DocumentTree) SyncToModel(m *Model) {
-	// No-op: movement is now handled directly in update.go using FileModel.MoveTodoItem
-}

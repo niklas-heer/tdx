@@ -11,54 +11,6 @@ import (
 
 // ==================== tags.go tests ====================
 
-func TestRemoveTags(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected string
-	}{
-		{
-			name:     "single tag at end",
-			input:    "Fix bug #urgent",
-			expected: "Fix bug",
-		},
-		{
-			name:     "multiple tags",
-			input:    "Fix bug #urgent #backend #security",
-			expected: "Fix bug",
-		},
-		{
-			name:     "tag in middle",
-			input:    "Fix #urgent bug",
-			expected: "Fix  bug",
-		},
-		{
-			name:     "no tags",
-			input:    "Fix bug",
-			expected: "Fix bug",
-		},
-		{
-			name:     "only tags",
-			input:    "#urgent #backend",
-			expected: "",
-		},
-		{
-			name:     "tags with dashes and underscores",
-			input:    "Task #high-priority #work_item",
-			expected: "Task",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := RemoveTags(tt.input)
-			if got != tt.expected {
-				t.Errorf("RemoveTags(%q) = %q, want %q", tt.input, got, tt.expected)
-			}
-		})
-	}
-}
-
 func TestTodo_HasTag(t *testing.T) {
 	todo := Todo{
 		Text: "Fix bug #urgent #backend",
@@ -1093,28 +1045,6 @@ func TestASTDocument_OutdentTodo_TopLevel(t *testing.T) {
 	err := doc.OutdentTodo(0)
 	if err == nil {
 		t.Error("OutdentTodo on top-level item should fail")
-	}
-}
-
-// ==================== RebuildFileStructure test ====================
-
-func TestRebuildFileStructure(t *testing.T) {
-	content := `# Todos
-
-- [ ] Task 1
-- [ ] Task 2
-`
-	fm := ParseMarkdown(content)
-
-	// Modify todos
-	fm.Todos[0].Text = "Modified Task 1"
-	fm.dirty = true
-
-	// Rebuild
-	RebuildFileStructure(fm)
-
-	if !fm.dirty {
-		t.Error("RebuildFileStructure should mark as dirty")
 	}
 }
 

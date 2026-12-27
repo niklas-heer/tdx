@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	goImage           = "golang:1.27.1-bookworm@sha256:648f440f42a0958804efb24df176f806f9d353b41f1c0627f666428e40310f6b"
-	lintImage         = "golangci/golangci-lint:v2.13.2@sha256:ba07dffad130794ae79ebaa0056809d18c0168f3f846480ffd3eb6c04578b83d"
+	goImage           = "golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e"
+	lintImage         = "golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93"
 	actionlintVersion = "v1.7.12"
 )
 
@@ -86,9 +86,9 @@ func (m *TdxCi) Lint(ctx context.Context, source *dagger.Directory) (string, err
 		From(lintImage).
 		WithDirectory("/src", cleanSource(source)).
 		WithWorkdir("/src").
-		WithMountedCache("/go/pkg/mod", dag.CacheVolume("tdx-go-mod-1.27.1")).
-		WithMountedCache("/root/.cache/go-build", dag.CacheVolume("tdx-go-build-1.27.1")).
-		WithMountedCache("/root/.cache/golangci-lint", dag.CacheVolume("tdx-golangci-lint-2.13.2")).
+		WithMountedCache("/go/pkg/mod", dag.CacheVolume("tdx-go-mod-1.27.5")).
+		WithMountedCache("/root/.cache/go-build", dag.CacheVolume("tdx-go-build-1.27.5")).
+		WithMountedCache("/root/.cache/golangci-lint", dag.CacheVolume("tdx-golangci-lint-2.16.0")).
 		WithExec([]string{"golangci-lint", "run", "--timeout=5m"}).
 		Stdout(ctx)
 }
@@ -188,8 +188,8 @@ func (m *TdxCi) goBase(source *dagger.Directory) *dagger.Container {
 		From(goImage).
 		WithDirectory("/src", cleanSource(source)).
 		WithWorkdir("/src").
-		WithMountedCache("/go/pkg/mod", dag.CacheVolume("tdx-go-mod-1.27.1")).
-		WithMountedCache("/root/.cache/go-build", dag.CacheVolume("tdx-go-build-1.27.1")).
+		WithMountedCache("/go/pkg/mod", dag.CacheVolume("tdx-go-mod-1.27.5")).
+		WithMountedCache("/root/.cache/go-build", dag.CacheVolume("tdx-go-build-1.27.5")).
 		WithExec([]string{"go", "mod", "download"})
 }
 

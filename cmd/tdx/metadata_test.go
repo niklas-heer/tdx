@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/niklas-heer/tdx/internal/markdown"
@@ -123,16 +124,88 @@ this is not: valid: yaml
 	}
 }
 
-func TestMetadataParsing_UnknownField(t *testing.T) {
-	content := `---
-read-only: false
-unknown-field: value
----
-# Todos
-`
-	_, _, err := markdown.ParseMetadata(content)
-	if err == nil {
-		t.Errorf("expected error for unknown field")
+// Other programs keep their own keys in frontmatter. They must not switch off
+// read-only, which protects the file from CLI writes.
+func TestMetadataParsing_OtherKeysAndBadValues(t *testing.T) {
+	for frontmatter, readOnly := range map[string]bool{
+		"title: Plan\nread-only: true\ntags: [a, b]":               true,
+		"max-visible: many\nread-only: true":                       true,
+		"manual-save: true":                                        true,
+		"read-only: true\nmanual-save: false":                      false,
+		"title: Plan":                                              false,
+		"read-only: true\nmanual-save: null":                       true,
+		"read-only: true\ntitle: a\ntitle: b":                      true,
+		"read-only: true\nread-only: false":                        true,
+		"read-only: many":                                          true,
+		"read-only: false\nmanual-save: [many]":                    true,
+		"read-only: true\ntitle: many: colons":                     true,
+		"\"read-only\": true # many: x\nbad: [":                    true,
+		"manual-save: [many\ntitle: x":                             true,
+		"title: many: colons":                                      false,
+		"<<: {read-only: true}":                                    true,
+		"base: &b {read-only: true}\n<<: [{title: x}, *b]":         true,
+		"<<: {read-only: true}\nread-only: false":                  false,
+		"read-only:\n  true\ntitle: [":                             true,
+		"  read-only: true\n  title: [":                            true,
+		"read-only: true\nplugin:\n  manual-save: false\ntitle: [": true,
+		"{title: \"Issue #1\", read-only: true, title: [}":         true,
+		"read-only: false # why\ntitle: [":                         false,
+		"read-only: false\ntitle: [":                               false,
+		"# read-only: true\ntitle: [":                              false,
+	} {
+		metadata, clean, err := markdown.ParseMetadata("---\n" + frontmatter + "\n---\n# Todos\n")
+		if got := metadata.GetBool("read-only", false); got != readOnly {
+			t.Errorf("%q: read-only is %v, want %v", frontmatter, got, readOnly)
+		}
+		if clean != "# Todos\n" {
+			t.Errorf("%q: frontmatter was not removed: %q", frontmatter, clean)
+		}
+		if bad := strings.Contains(frontmatter, "many") || strings.Contains(frontmatter, "title: ["); (err != nil) != bad {
+			t.Errorf("%q: unexpected error %v", frontmatter, err)
+		}
+	}
+}
+
+// Frontmatter that does not parse must never unlock a file that the config
+// protects.
+func TestBrokenFrontmatterKeepsTheDefault(t *testing.T) {
+	for _, frontmatter := range []string{
+		"title: Plan # read-only: false\nbad: [",
+		"plugin:\n  read-only: false\nbad: [",
+		"note: \"use manual-save: false\"\nbad: [",
+		"read-only: false\nbad: [",
+	} {
+		metadata, _, err := markdown.ParseMetadata("---\n" + frontmatter + "\n---\n- [ ] a\n")
+		if err == nil || !metadata.GetBool("read-only", true) {
+			t.Errorf("%q lifted the default protection (error %v)", frontmatter, err)
+		}
+	}
+}
+
+func TestFrontmatterAtTheEndOfTheFile(t *testing.T) {
+	for _, end := range []string{"---", "---  ", "---\n", "---\r\n"} {
+		metadata, clean, err := markdown.ParseMetadata("---\nread-only: true\n" + end)
+		if err != nil || clean != "" || !metadata.GetBool("read-only", false) {
+			t.Errorf("%q: read-only %v, rest %q, error %v", end, metadata.GetBool("read-only", false), clean, err)
+		}
+	}
+}
+
+func TestAddingToAFileThatIsOnlyFrontmatter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.md")
+	if err := os.WriteFile(path, []byte("---\ntitle: x\n---"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := markdown.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := markdown.SerializeMarkdown(file); got != "---\ntitle: x\n---" {
+		t.Fatalf("reading changed the file to %q", got)
+	}
+	file.AddTodoItem("New", false)
+	if got := markdown.SerializeMarkdown(file); got != "---\ntitle: x\n---\n- [ ] New\n" {
+		t.Fatalf("adding a task gave %q", got)
 	}
 }
 

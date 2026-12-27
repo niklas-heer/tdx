@@ -306,31 +306,27 @@ func (doc *ASTDocument) writeBlockText(buf *bytes.Buffer, child ast.Node, checkb
 			}
 		case *ast.CodeSpan:
 			if entering {
-				// Code spans need special handling
-				buf.WriteByte('`')
+				var code bytes.Buffer
 				for child := node.FirstChild(); child != nil; child = child.NextSibling() {
 					if textNode, ok := child.(*ast.Text); ok {
 						segment := textNode.Segment
-						buf.Write(segment.Value(doc.Source))
+						code.Write(segment.Value(doc.Source))
 					}
 				}
-				buf.WriteByte('`')
+				writeCodeSpan(buf, code.String())
 				return ast.WalkSkipChildren, nil
 			}
 		case *ast.Link:
 			// Preserve full markdown link syntax [text](url)
 			if entering {
 				buf.WriteByte('[')
-				// Collect link text from children
+				// The label may hold emphasis, code or an image, like the rest.
 				for linkChild := node.FirstChild(); linkChild != nil; linkChild = linkChild.NextSibling() {
-					if textNode, ok := linkChild.(*ast.Text); ok {
-						segment := textNode.Segment
-						buf.Write(segment.Value(doc.Source))
-					}
+					doc.writeBlockText(buf, linkChild, nil)
 				}
 				buf.WriteByte(']')
 				buf.WriteByte('(')
-				buf.Write(node.Destination)
+				writeDestination(buf, node.Destination)
 				buf.WriteByte(')')
 				return ast.WalkSkipChildren, nil
 			}

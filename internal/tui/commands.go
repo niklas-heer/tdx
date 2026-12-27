@@ -7,7 +7,6 @@ import (
 
 	"github.com/niklas-heer/tdx/internal/editor"
 	"github.com/niklas-heer/tdx/internal/markdown"
-	"github.com/niklas-heer/tdx/internal/util"
 )
 
 // Command represents a command in the command palette
@@ -30,12 +29,12 @@ func InitCommands(cfg ...*ConfigType) []Command {
 			Name:        "check-all",
 			Description: "Mark all todos as complete",
 			Handler: func(m *Model) {
-				m.saveHistory()
-				if err := m.applyAction(editor.Action{Kind: editor.SetAllChecked, Checked: true}); err != nil {
+				if _, err := m.edit(editor.Action{Kind: editor.SetAllChecked, Checked: true}); err != nil {
 					m.Err = err
 					return
 				}
 				m.InvalidateDocumentTree()
+				m.adjustSelectionForFilter()
 				m.writeIfPersist()
 			},
 		},
@@ -43,12 +42,12 @@ func InitCommands(cfg ...*ConfigType) []Command {
 			Name:        "uncheck-all",
 			Description: "Mark all todos as incomplete",
 			Handler: func(m *Model) {
-				m.saveHistory()
-				if err := m.applyAction(editor.Action{Kind: editor.SetAllChecked, Checked: false}); err != nil {
+				if _, err := m.edit(editor.Action{Kind: editor.SetAllChecked, Checked: false}); err != nil {
 					m.Err = err
 					return
 				}
 				m.InvalidateDocumentTree()
+				m.adjustSelectionForFilter()
 				m.writeIfPersist()
 			},
 		},
@@ -56,51 +55,39 @@ func InitCommands(cfg ...*ConfigType) []Command {
 			Name:        "sort-done",
 			Description: "Sort todos by completion (incomplete first)",
 			Handler: func(m *Model) {
-				m.saveHistory()
-				if err := m.applyAction(editor.Action{Kind: editor.SortDone}); err != nil {
+				if _, err := m.edit(editor.Action{Kind: editor.SortDone}); err != nil {
 					m.Err = err
 					return
 				}
 				m.InvalidateDocumentTree()
 				m.writeIfPersist()
-				// Adjust selection if needed
-				if m.SelectedIndex >= len(m.FileModel.Todos) {
-					m.SelectedIndex = util.Max(0, len(m.FileModel.Todos)-1)
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
 			Name:        "sort-due",
 			Description: "Sort todos by due date (earliest first)",
 			Handler: func(m *Model) {
-				m.saveHistory()
-				if err := m.applyAction(editor.Action{Kind: editor.SortDue}); err != nil {
+				if _, err := m.edit(editor.Action{Kind: editor.SortDue}); err != nil {
 					m.Err = err
 					return
 				}
 				m.InvalidateDocumentTree()
 				m.writeIfPersist()
-				// Adjust selection if needed
-				if m.SelectedIndex >= len(m.FileModel.Todos) {
-					m.SelectedIndex = util.Max(0, len(m.FileModel.Todos)-1)
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
 			Name:        "sort-priority",
 			Description: "Sort todos by priority (p1 first, then p2, etc.)",
 			Handler: func(m *Model) {
-				m.saveHistory()
-				if err := m.applyAction(editor.Action{Kind: editor.SortPriority}); err != nil {
+				if _, err := m.edit(editor.Action{Kind: editor.SortPriority}); err != nil {
 					m.Err = err
 					return
 				}
 				m.InvalidateDocumentTree()
 				m.writeIfPersist()
-				// Adjust selection if needed
-				if m.SelectedIndex >= len(m.FileModel.Todos) {
-					m.SelectedIndex = util.Max(0, len(m.FileModel.Todos)-1)
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
@@ -111,9 +98,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 				// Invalidate document tree since visibility changed
 				m.InvalidateDocumentTree()
 				// Adjust selection if current item is now hidden
-				if m.FilterDone {
-					m.adjustSelectionForFilter()
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
@@ -129,9 +114,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 				// Invalidate document tree since visibility changed
 				m.InvalidateDocumentTree()
 				// Adjust selection if current item is now hidden
-				if m.FilteredDueDate != "" {
-					m.adjustSelectionForFilter()
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
@@ -144,9 +127,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 					m.FilteredDueDate = "overdue"
 				}
 				m.InvalidateDocumentTree()
-				if m.FilteredDueDate != "" {
-					m.adjustSelectionForFilter()
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
@@ -159,9 +140,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 					m.FilteredDueDate = "today"
 				}
 				m.InvalidateDocumentTree()
-				if m.FilteredDueDate != "" {
-					m.adjustSelectionForFilter()
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
@@ -174,27 +153,21 @@ func InitCommands(cfg ...*ConfigType) []Command {
 					m.FilteredDueDate = "week"
 				}
 				m.InvalidateDocumentTree()
-				if m.FilteredDueDate != "" {
-					m.adjustSelectionForFilter()
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
 			Name:        "clear-done",
 			Description: "Delete all completed todos",
 			Handler: func(m *Model) {
-				m.saveHistory()
-				if err := m.applyAction(editor.Action{Kind: editor.ClearDone}); err != nil {
+				if _, err := m.edit(editor.Action{Kind: editor.ClearDone}); err != nil {
 					m.Err = err
 					return
 				}
 				m.InvalidateHeadingsCache()
 				m.InvalidateDocumentTree()
 				m.writeIfPersist()
-				// Adjust selection
-				if m.SelectedIndex >= len(m.FileModel.Todos) {
-					m.SelectedIndex = util.Max(0, len(m.FileModel.Todos)-1)
-				}
+				m.adjustSelectionForFilter()
 			},
 		},
 		{
@@ -254,6 +227,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 			Description: "Toggle displaying markdown headings between tasks",
 			Handler: func(m *Model) {
 				m.ShowHeadings = !m.ShowHeadings
+				m.InvalidateDocumentTree()
 			},
 		},
 		{
@@ -266,15 +240,9 @@ func InitCommands(cfg ...*ConfigType) []Command {
 					m.Err = err
 					return
 				}
-				m.FileModel = *fm
-				m.RefreshAvailableTags()
+				m.replaceDocument(fm)
 				m.history.Clear()
-				m.InvalidateHeadingsCache()
-				m.clearSections()
 				m.clearConflict()
-				if m.SelectedIndex >= len(m.FileModel.Todos) {
-					m.SelectedIndex = util.Max(0, len(m.FileModel.Todos)-1)
-				}
 			},
 		},
 		{
@@ -293,7 +261,7 @@ func InitCommands(cfg ...*ConfigType) []Command {
 				}
 				fm, readErr := m.Config().Store.ReadFile(m.FilePath)
 				if fm != nil {
-					m.FileModel = *fm
+					m.replaceDocument(fm)
 					m.clearConflict()
 				}
 				m.Err = errors.Join(saveErr, readErr)

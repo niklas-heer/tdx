@@ -43,7 +43,7 @@ func TestModelsKeepConfigurationAndHistorySeparate(t *testing.T) {
 	if a.Err != nil || b.Err != nil || writesA != 1 || writesB != 1 {
 		t.Fatalf("history isolation: %v %v %d %d", a.Err, b.Err, writesA, writesB)
 	}
-	a.saveHistory()
+	a.history.Push(&a.FileModel)
 	if err := a.applyAction(editor.Action{Kind: editor.Toggle, Index: 0}); err != nil {
 		t.Fatal(err)
 	}

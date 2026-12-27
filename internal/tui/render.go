@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
@@ -14,85 +15,77 @@ import (
 
 // Pre-compiled regexes for inline code rendering (performance optimization)
 var (
-	linkRe     = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
-	codeRe     = regexp.MustCompile("`([^`]+)`")
-	tagRe      = regexp.MustCompile(`#([a-zA-Z0-9_-]+)`)
 	priorityRe = regexp.MustCompile(`!p(\d+)`)
 	dueRe      = regexp.MustCompile(`@due\((\d{4}-\d{2}-\d{2})\)`)
 )
 
-// RenderInlineCode renders text with backtick-enclosed code and markdown links highlighted
-func RenderInlineCode(text string, isChecked bool, magentaStyle, cyanStyle, codeStyleFunc func(string) string) string {
-	// Use unique markers to preserve links and code blocks during processing
-	type segment struct {
-		text   string
-		isLink bool
-		isCode bool
-		url    string
+// RenderTaskText shows a task's links, code, tags, priorities and due dates.
+func RenderTaskText(text string, checked bool, styles *StyleFuncsType) string {
+	tags := markdown.FindTags(text)
+	mark := func(s string) string {
+		s = ColorizePriorities(s, styles.PriorityHigh, styles.PriorityMedium, styles.PriorityLow)
+		return ColorizeDueDates(s, styles.DueUrgent, styles.DueSoon, styles.DueFuture)
+	}
+	// span renders text[start:end] in one style, except for the tags in it.
+	span := func(start, end int, style func(string) string) string {
+		var b strings.Builder
+		for _, tag := range tags {
+			if tag[0] < start || tag[1] > end {
+				continue
+			}
+			if start < tag[0] {
+				b.WriteString(mark(style(text[start:tag[0]])))
+			}
+			b.WriteString(styles.Tag(text[tag[0]:tag[1]]))
+			start = tag[1]
+		}
+		if start < end {
+			b.WriteString(mark(style(text[start:end])))
+		}
+		return b.String()
+	}
+	plain := func(s string) string { return s }
+	if checked {
+		plain = styles.Magenta
 	}
 
-	var segments []segment
-	remaining := text
-
-	for len(remaining) > 0 {
-		linkMatch := linkRe.FindStringSubmatchIndex(remaining)
-		codeMatch := codeRe.FindStringSubmatchIndex(remaining)
-
-		// Determine which comes first
-		nextLink := -1
-		nextCode := -1
-		if linkMatch != nil {
-			nextLink = linkMatch[0]
-		}
-		if codeMatch != nil {
-			nextCode = codeMatch[0]
-		}
-
-		if nextLink == -1 && nextCode == -1 {
-			// No more special elements
-			segments = append(segments, segment{text: remaining})
-			break
-		}
-
-		if nextLink != -1 && (nextCode == -1 || nextLink < nextCode) {
-			// Link comes first
-			if nextLink > 0 {
-				segments = append(segments, segment{text: remaining[:nextLink]})
-			}
-			linkText := remaining[linkMatch[2]:linkMatch[3]]
-			url := remaining[linkMatch[4]:linkMatch[5]]
-			segments = append(segments, segment{text: linkText, isLink: true, url: url})
-			remaining = remaining[linkMatch[1]:]
+	var b strings.Builder
+	last := 0
+	for _, part := range linksAndCode(text) {
+		b.WriteString(span(last, part.Start, plain))
+		if part.Kind == markdown.InlineLink { // As an OSC 8 hyperlink.
+			address := strings.ReplaceAll(text[part.Destination[0]:part.Destination[1]], " ", "%20")
+			fmt.Fprintf(&b, "\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", address, span(part.Text[0], part.Text[1], styles.Cyan))
 		} else {
-			// Code comes first
-			if nextCode > 0 {
-				segments = append(segments, segment{text: remaining[:nextCode]})
-			}
-			code := remaining[codeMatch[2]:codeMatch[3]]
-			segments = append(segments, segment{text: code, isCode: true})
-			remaining = remaining[codeMatch[1]:]
+			b.WriteString(mark(styles.Code(" " + text[part.Text[0]:part.Text[1]] + " ")))
 		}
+		last = part.End
 	}
+	b.WriteString(span(last, len(text), plain))
+	return b.String()
+}
 
-	// Build result
-	var result strings.Builder
-	for _, seg := range segments {
-		if seg.isLink {
-			// OSC 8 hyperlink with cyan text
-			fmt.Fprintf(&result, "\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", seg.url, cyanStyle(seg.text))
-		} else if seg.isCode {
-			result.WriteString(codeStyleFunc(" " + seg.text + " "))
-		} else {
-			// Regular text - apply magenta if checked
-			if isChecked {
-				result.WriteString(magentaStyle(seg.text))
-			} else {
-				result.WriteString(seg.text)
+// linksAndCode returns the links and code spans to style, in order. Code inside
+// a link label belongs to the link. Links without a label or address stay text,
+// and so do addresses with control characters, which would end the hyperlink.
+func linksAndCode(text string) []markdown.InlineSpan {
+	var parts []markdown.InlineSpan
+	for _, span := range markdown.ScanInline(text) {
+		if span.Kind == markdown.InlineHTML {
+			continue
+		}
+		if span.Kind == markdown.InlineLink {
+			address := text[span.Destination[0]:span.Destination[1]]
+			if span.Text[0] == span.Text[1] || address == "" || strings.ContainsFunc(address, unicode.IsControl) {
+				continue
+			}
+			for len(parts) > 0 && parts[len(parts)-1].Start > span.Start {
+				parts = parts[:len(parts)-1]
 			}
 		}
+		parts = append(parts, span)
 	}
-
-	return result.String()
+	return parts
 }
 
 // RenderHelp renders the help screen
@@ -146,6 +139,7 @@ func RenderHelp(version string, cyanStyle, dimStyle func(string) string) string 
 			entries: []entry{
 				{"u", "Undo"},
 				{"r", "Recent files"},
+				{":", "Commands"},
 				{"?", "Help"},
 				{"esc", "Quit"},
 			},
@@ -282,13 +276,6 @@ func ModeIndicator(icon, label string) string {
 		Render(icon + spacing + label)
 }
 
-// ColorizeTags highlights hashtags in the text with a specific color
-func ColorizeTags(text string, tagStyle func(string) string) string {
-	return tagRe.ReplaceAllStringFunc(text, func(match string) string {
-		return tagStyle(match)
-	})
-}
-
 // ColorizePriorities highlights priority markers (!p1, !p2, etc.) with appropriate colors
 // p1 = high (critical), p2 = medium (high), p3/p4+ = low
 func ColorizePriorities(text string, highStyle, mediumStyle, lowStyle func(string) string) string {
@@ -324,19 +311,17 @@ func ColorizeDueDates(text string, urgentStyle, soonStyle, futureStyle func(stri
 		}
 
 		dateStr := submatch[1]
-		dueDate, err := time.ParseInLocation("2006-01-02", dateStr, time.Local)
+		dueDate, err := time.Parse("2006-01-02", dateStr)
 		if err != nil {
 			return match
 		}
 
-		if markdown.IsOverdue(&dueDate) || markdown.IsDueToday(&dueDate) {
-			// Overdue or due today
+		switch days := markdown.DaysUntil(dueDate); {
+		case days <= 0:
 			return urgentStyle(match)
-		} else if markdown.IsDueSoon(&dueDate, 3) {
-			// Due soon (within 3 days)
+		case days <= 3:
 			return soonStyle(match)
-		} else {
-			// Future
+		default:
 			return futureStyle(match)
 		}
 	})
