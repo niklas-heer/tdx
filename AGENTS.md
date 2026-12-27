@@ -84,7 +84,7 @@ Keep this managed block so 'openspec update' can refresh the instructions.
 - Each package change should have its own descriptive conventional commit.
 
 ## Go development
-- This project is written in Go (1.27.5+).
+- This project is written in Go (1.27.5, pinned in mise.toml).
 - Use `mise` as the task runner for common operations:
   - `mise run build` - Build the binary
   - `mise run test` - Run tests
