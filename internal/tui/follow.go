@@ -145,12 +145,13 @@ func matchOutlines(old, next *outline) *outlineMatch {
 	m.oldLower, m.newLower = map[int][]rune{}, map[int][]rune{}
 	m.budget = maxComparisons
 	m.pair(0, 0)
-	m.pairEqual(0)
-	// Then the best evidence first: a task that moved with its subtasks, a new
-	// but very similar text in the same place, a text that exists only once, the
-	// subtasks below, a similar text in the same place, an equal text elsewhere,
-	// and last the place alone.
+	// A task with subtasks that exists just once is itself wherever it is, even
+	// if another one with the same text took its place.
 	m.pairMovedTrees()
+	m.pairEqual(0)
+	// Then the best evidence first: a new but very similar text in the same
+	// place, a text that exists only once, the subtasks below, a similar text in
+	// the same place, an equal text elsewhere, and last the place alone.
 	m.pairEdited(0.8, true)
 	m.pairMoved(true)
 	m.pairParents()
@@ -301,8 +302,8 @@ func commonOrder(n, k int, equal func(i, j int) bool) (pairs [][2]int) {
 	return nil
 }
 
-// pairMovedTrees pairs nodes that went to another parent with everything below
-// them, if nothing else in either version looks the same.
+// pairMovedTrees pairs nodes that are the same with everything below them, here
+// or under another parent, if nothing else in either version looks like them.
 func (m *outlineMatch) pairMovedTrees() {
 	find := func(o *outline, trees []int) map[int]int {
 		found := map[int]int{}

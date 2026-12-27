@@ -172,6 +172,8 @@ func TestReloadKeepsEqualTasksApart(t *testing.T) {
 			"# Work\n\n- [ ] Start\n- [ ] Pay Friday\n- [ ] End\n\n# Home\n\n- [ ] Walk\n- [x] Pay\n", 1, 1},
 		"parents swapped": {"# A\n\n- [ ] Review 117\n  - [ ] db\n\n# B\n\n- [ ] Review 118\n  - [ ] ui\n",
 			"# A\n\n- [ ] Review 118\n  - [ ] ui\n\n# B\n\n- [ ] Review 117\n  - [ ] db\n", 0, 2},
+		"equal parents swapped": {"# A\n\n- [ ] Review\n  - [ ] db\n\n# B\n\n- [x] Review\n  - [x] ui\n",
+			"# A\n\n- [x] Review\n  - [x] ui\n\n# B\n\n- [ ] Review\n  - [ ] db\n", 0, 2},
 		"tasks swapped": {"# A\n\n- [ ] Review 117\n\n# B\n\n- [ ] Review 118\n", "# A\n\n- [ ] Review 118\n\n# B\n\n- [ ] Review 117\n", 0, 1},
 		"moved with subtasks": {"# A\n\n- [ ] Pay\n  - [ ] rent\n\n# B\n\n- [ ] z\n",
 			"# A\n\n- [ ] Pay Bob\n\n# B\n\n- [ ] z\n- [ ] Pay\n  - [ ] rent\n", 0, 2},
@@ -405,11 +407,11 @@ func TestProtectionFollowsTheFile(t *testing.T) {
 func TestSavedSectionsFromEarlierVersions(t *testing.T) {
 	m, _ := openTestFile(t, "# [Work](workplan)\n\n# [Work](<work plan>)\n\n# ``a `b` c``\n\n# `a `` b` [`x` y](<a b>)\n")
 	for i, old := range []string{"[Work](workplan)", "[Work](work plan)", "`a `b` c`", "`a `` b` [`x` y](a b)"} {
-		if got := m.findSection(config.SectionRef{Path: []string{old}, Occurrence: 1}); got != i {
+		if got := findSection(config.SectionRef{Path: []string{old}, Occurrence: 1}, m.sectionRefs(), m.sectionRefsAs(oldSpelling)); got != i {
 			t.Errorf("%q is section %d, want %d in %v", old, got, i, m.sectionRefs())
 		}
 	}
-	if got := m.findSection(config.SectionRef{Path: []string{"Gone"}, Occurrence: 1}); got != -1 {
+	if got := findSection(config.SectionRef{Path: []string{"Gone"}, Occurrence: 1}, m.sectionRefs()); got != -1 {
 		t.Errorf("found a missing section at %d", got)
 	}
 }
