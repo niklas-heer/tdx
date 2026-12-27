@@ -53,17 +53,16 @@ func (m *Model) applyView(name string, v config.SavedView) {
 	m.ShowHeadings = v.ShowHeadings
 	m.SectionFocus = 0
 	m.FoldedSections = nil
-	for i, ref := range m.sectionRefs() {
-		if v.Focus != nil && reflect.DeepEqual(ref, *v.Focus) {
-			m.SectionFocus = i + 1
-		}
-		for _, fold := range v.Folded {
-			if reflect.DeepEqual(ref, fold) {
-				if m.FoldedSections == nil {
-					m.FoldedSections = map[int]bool{}
-				}
-				m.FoldedSections[i] = true
+	refs := m.sectionRefs()
+	if v.Focus != nil {
+		m.SectionFocus = findSection(refs, *v.Focus) + 1
+	}
+	for _, fold := range v.Folded {
+		if i := findSection(refs, fold); i >= 0 {
+			if m.FoldedSections == nil {
+				m.FoldedSections = map[int]bool{}
 			}
+			m.FoldedSections[i] = true
 		}
 	}
 	m.ActiveView = name
@@ -72,6 +71,22 @@ func (m *Model) applyView(name string, v config.SavedView) {
 	m.InvalidateDocumentTree()
 	m.adjustSelectionForFilter()
 }
+
+// findSection returns the index of a saved section, or -1. Up to 0.15, headings
+// with code or links were saved without some of their backticks, angle brackets
+// and spaces, so those may differ.
+func findSection(refs []config.SectionRef, saved config.SectionRef) int {
+	if i := slices.IndexFunc(refs, func(ref config.SectionRef) bool { return reflect.DeepEqual(ref, saved) }); i >= 0 {
+		return i
+	}
+	bare := strings.NewReplacer("`", "", "<", "", ">", "", " ", "")
+	return slices.IndexFunc(refs, func(ref config.SectionRef) bool {
+		return ref.Occurrence == saved.Occurrence && slices.EqualFunc(ref.Path, saved.Path, func(a, b string) bool {
+			return bare.Replace(a) == bare.Replace(b)
+		})
+	})
+}
+
 func (m *Model) activeViewLabel() string {
 	label := "View: " + m.ActiveView
 	if m.activeViewState != nil && !reflect.DeepEqual(*m.activeViewState, m.captureView()) {

@@ -325,7 +325,7 @@ Setting or clearing a filter, editing, sorting and deleting SHALL leave the curs
 - **THEN** the cursor SHALL stay on the renamed task under Work
 
 ### Requirement: Frontmatter settings are independent
-An unknown frontmatter key or an invalid value SHALL NOT switch off the other settings. `manual-save` SHALL be accepted as the newer name of `read-only` and SHALL win when both are set. If the value of either is unclear, the file SHALL be protected. Settings SHALL also be read when another line of the frontmatter is invalid. When the file changes while it is open, the settings that changed SHALL apply at once.
+An unknown frontmatter key or an invalid value SHALL NOT switch off the other settings. `manual-save` SHALL be accepted as the newer name of `read-only` and SHALL win when both are set. If the value of either is unclear, the file SHALL be protected. Protection SHALL also hold when another line of the frontmatter is invalid. When the file changes while it is open, the settings that changed SHALL apply at once. Undoing a restored version that changed the protection SHALL turn on manual save instead of writing. Opening another file SHALL apply that file's own protection or the default.
 
 #### Scenario: Frontmatter shared with another program
 - **WHEN** a file sets `title: Plan` and `read-only: true`

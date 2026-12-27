@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/niklas-heer/tdx/internal/markdown"
 )
@@ -18,24 +17,27 @@ func (m *Model) replaceDocument(next *markdown.FileModel) {
 	m.SelectedIndex = match.follow(before.tasks, after.tasks, m.SelectedIndex)
 	m.SectionCursor = match.follow(before.headings, after.headings, m.SectionCursor)
 	m.applyChangedSettings(m.FileModel.Metadata, next.Metadata)
+	headings := slices.Clone(m.GetHeadings())
 	m.FileModel = *next
 	m.RefreshAvailableTags()
 	m.InvalidateHeadingsCache()
-	m.clearSections()
+	// Focus and folds refer to headings by position.
+	if !sameHeadings(headings, m.GetHeadings()) {
+		m.clearSections()
+	}
+	m.InvalidateDocumentTree()
+	m.adjustSelectionForFilter()
 }
 
 // applyChangedSettings applies the frontmatter settings that differ between two
-// versions of the file. The others keep what was chosen in this session.
+// versions of the file, or two files. The others keep what was chosen in this
+// session, and so does manual save unless the new version sets it.
 func (m *Model) applyChangedSettings(old, next *markdown.Metadata) {
-	if old == nil {
-		old = &markdown.Metadata{}
-	}
-	if next == nil {
-		next = &markdown.Metadata{}
-	}
+	old, next = cmp.Or(old, &markdown.Metadata{}), cmp.Or(next, &markdown.Metadata{})
 	defaults, flags := m.Config().Defaults, m.Config().Flags
 	if changed(old.ReadOnly, next.ReadOnly) {
-		m.ReadOnly = flags.ReadOnly || valueOr(next.ReadOnly, defaults.ReadOnly)
+		chosen := m.ReadOnly && !valueOr(old.ReadOnly, defaults.ReadOnly)
+		m.ReadOnly = flags.ReadOnly || valueOr(next.ReadOnly, defaults.ReadOnly || chosen)
 	}
 	if changed(old.ShowHeadings, next.ShowHeadings) {
 		m.ShowHeadings = flags.ShowHeadings || valueOr(next.ShowHeadings, defaults.ShowHeadings)
@@ -50,6 +52,10 @@ func (m *Model) applyChangedSettings(old, next *markdown.Metadata) {
 		m.MaxVisibleOverride = valueOr(flags.MaxVisible, valueOr(next.MaxVisible, -1))
 	}
 	m.InvalidateDocumentTree()
+}
+
+func protectionChanged(old, next *markdown.Metadata) bool {
+	return changed(cmp.Or(old, &markdown.Metadata{}).ReadOnly, cmp.Or(next, &markdown.Metadata{}).ReadOnly)
 }
 
 func changed[T comparable](a, b *T) bool {
@@ -117,10 +123,14 @@ func newOutline(fm *markdown.FileModel) *outline {
 
 // outlineMatch pairs the nodes of two versions of a file; -1 means no partner.
 type outlineMatch struct {
-	old, next    *outline
-	toNext       []int
-	toOld        []int
-	oldID, newID []int // Equal for equal subtrees.
+	old, next *outline
+	toNext    []int
+	toOld     []int
+	// Numbers that are equal for equal subtrees and for equal texts.
+	oldTree, newTree, oldText, newText []int
+	// Lowercase texts, made when first compared, and the comparisons left.
+	oldLower, newLower map[int][]rune
+	budget             int
 }
 
 func matchOutlines(old, next *outline) *outlineMatch {
@@ -130,34 +140,47 @@ func matchOutlines(old, next *outline) *outlineMatch {
 		toOld:  slices.Repeat([]int{-1}, len(next.nodes)),
 	}
 	ids := map[string]int{}
-	m.oldID, m.newID = subtreeIDs(old, ids), subtreeIDs(next, ids)
+	m.oldTree, m.oldText = nodeIDs(old, ids)
+	m.newTree, m.newText = nodeIDs(next, ids)
+	m.oldLower, m.newLower = map[int][]rune{}, map[int][]rune{}
+	m.budget = maxComparisons
 	m.pair(0, 0)
 	m.pairEqual(0)
-	// Then the best evidence first: a text that exists only once, a similar text
-	// in the same place, an equal text elsewhere, and last the place alone.
+	// Then the best evidence first: an extended text in the same place, a text
+	// that exists only once, a similar text in the same place, an equal text
+	// elsewhere, and last the place alone.
+	m.pairEdited(0.8)
 	m.pairMoved(true)
-	m.pairEdited(false)
+	m.pairEdited(0.5)
 	m.pairMoved(false)
-	m.pairEdited(true)
+	m.pairEdited(0)
 	return m
 }
 
-// subtreeIDs numbers the nodes so that equal subtrees have equal numbers.
-func subtreeIDs(o *outline, ids map[string]int) []int {
-	numbers := make([]int, len(o.nodes))
+// nodeIDs numbers the nodes so that equal subtrees, and equal texts of the same
+// kind, have equal numbers.
+func nodeIDs(o *outline, ids map[string]int) (trees, texts []int) {
+	number := func(key string) int {
+		if _, ok := ids[key]; !ok {
+			ids[key] = len(ids)
+		}
+		return ids[key]
+	}
+	trees, texts = make([]int, len(o.nodes)), make([]int, len(o.nodes))
 	for i := len(o.nodes) - 1; i >= 0; i-- { // Children follow their parent.
 		node := o.nodes[i]
-		var key strings.Builder
-		for _, child := range node.children {
-			key.WriteString(strconv.Itoa(numbers[child]) + ",")
+		texts[i] = number(strconv.FormatBool(node.heading) + node.text)
+		key := strconv.AppendBool(nil, node.checked)
+		for _, part := range append([]int{i}, node.children...) {
+			id := texts[i]
+			if part != i {
+				id = trees[part]
+			}
+			key = strconv.AppendInt(append(key, ','), int64(id), 10)
 		}
-		key.WriteString(strconv.FormatBool(node.heading) + strconv.FormatBool(node.checked) + node.text)
-		if _, ok := ids[key.String()]; !ok {
-			ids[key.String()] = len(ids)
-		}
-		numbers[i] = ids[key.String()]
+		trees[i] = number(string(key))
 	}
-	return numbers
+	return trees, texts
 }
 
 func (m *outlineMatch) pair(old, next int) { m.toNext[old], m.toOld[next] = next, old }
@@ -181,9 +204,9 @@ func (m *outlineMatch) unpaired(old int) (before, after []int) {
 // the same text, and goes on below them.
 func (m *outlineMatch) pairEqual(old int) {
 	before, after := m.unpaired(old)
-	m.align(before, after, func(a, b int) bool { return m.oldID[a] == m.newID[b] })
+	m.align(before, after, m.oldTree, m.newTree)
 	before, after = m.unpaired(old)
-	m.align(before, after, m.sameText)
+	m.align(before, after, m.oldText, m.newText)
 	for _, child := range m.old.nodes[old].children {
 		if m.toNext[child] >= 0 {
 			m.pairEqual(child)
@@ -191,57 +214,88 @@ func (m *outlineMatch) pairEqual(old int) {
 	}
 }
 
-func (m *outlineMatch) sameText(a, b int) bool {
-	x, y := m.old.nodes[a], m.next.nodes[b]
-	return x.heading == y.heading && x.text == y.text
-}
+// Limits that keep a reload fast when a large file was rewritten.
+const (
+	maxEdits       = 1000  // Insertions and deletions in one list of siblings.
+	maxComparisons = 50000 // Of similar texts in the whole file.
+)
 
-// alignLimit bounds the comparisons for one list of siblings.
-const alignLimit = 1 << 20
-
-// align pairs equal siblings: first in their common order, then moved ones.
-func (m *outlineMatch) align(before, after []int, equal func(a, b int) bool) {
-	for len(before) > 0 && len(after) > 0 && equal(before[0], after[0]) {
+// align pairs siblings with equal IDs: first in their common order, then the
+// moved ones.
+func (m *outlineMatch) align(before, after, oldID, newID []int) {
+	for len(before) > 0 && len(after) > 0 && oldID[before[0]] == newID[after[0]] {
 		m.pair(before[0], after[0])
 		before, after = before[1:], after[1:]
 	}
-	for len(before) > 0 && len(after) > 0 && equal(before[len(before)-1], after[len(after)-1]) {
+	for len(before) > 0 && len(after) > 0 && oldID[before[len(before)-1]] == newID[after[len(after)-1]] {
 		m.pair(before[len(before)-1], after[len(after)-1])
 		before, after = before[:len(before)-1], after[:len(after)-1]
 	}
-	if len(before)*len(after) > alignLimit {
-		return // pairMoved still finds the tasks whose text is unique.
+	for _, at := range commonOrder(len(before), len(after), func(i, j int) bool { return oldID[before[i]] == newID[after[j]] }) {
+		m.pair(before[at[0]], after[at[1]])
 	}
-	// The longest common subsequence keeps equal siblings in their order.
-	width := len(after) + 1
-	longest := make([]int, (len(before)+1)*width)
-	for i := len(before) - 1; i >= 0; i-- {
-		for j := len(after) - 1; j >= 0; j-- {
-			if equal(before[i], after[j]) {
-				longest[i*width+j] = longest[(i+1)*width+j+1] + 1
-			} else {
-				longest[i*width+j] = max(longest[(i+1)*width+j], longest[i*width+j+1])
+	left := map[int][]int{}
+	for _, node := range after {
+		if m.toOld[node] < 0 {
+			left[newID[node]] = append(left[newID[node]], node)
+		}
+	}
+	for _, node := range before {
+		if same := left[oldID[node]]; m.toNext[node] < 0 && len(same) > 0 {
+			m.pair(node, same[0])
+			left[oldID[node]] = same[1:]
+		}
+	}
+}
+
+// commonOrder returns the pairs of a longest common subsequence of two lists
+// with n and k entries. It is Myers' algorithm: fast when few entries differ,
+// and without a result when more than maxEdits do.
+func commonOrder(n, k int, equal func(i, j int) bool) (pairs [][2]int) {
+	limit := min(n+k, maxEdits)
+	furthest := make([]int, 2*limit+3) // By diagonal i-j, shifted by limit+1.
+	var steps [][]int
+	for edits := 0; edits <= limit; edits++ {
+		// Only these diagonals matter to the previous step.
+		steps = append(steps, slices.Clone(furthest[limit+1-edits:limit+2+edits]))
+		for diagonal := -edits; diagonal <= edits; diagonal += 2 {
+			at := limit + 1 + diagonal
+			i := furthest[at-1] + 1
+			if diagonal == -edits || diagonal != edits && furthest[at-1] < furthest[at+1] {
+				i = furthest[at+1]
 			}
-		}
-	}
-	for i, j := 0, 0; i < len(before) && j < len(after); {
-		switch {
-		case equal(before[i], after[j]):
-			m.pair(before[i], after[j])
-			i, j = i+1, j+1
-		case longest[(i+1)*width+j] >= longest[i*width+j+1]:
-			i++
-		default:
-			j++
-		}
-	}
-	for _, a := range before {
-		for _, b := range after {
-			if m.toNext[a] < 0 && m.toOld[b] < 0 && equal(a, b) {
-				m.pair(a, b)
+			j := i - diagonal
+			for i < n && j < k && j >= 0 && equal(i, j) {
+				i, j = i+1, j+1
 			}
+			furthest[at] = i
+			if i < n || j < k {
+				continue
+			}
+			// Walk back from the end.
+			i, j = n, k
+			for ; edits >= 0; edits-- {
+				step := steps[edits] // Diagonal d is at d+edits.
+				previousI, previousJ := 0, 0
+				if edits > 0 {
+					d := i - j
+					previous := d - 1
+					if d == -edits || d != edits && step[d-1+edits] < step[d+1+edits] {
+						previous = d + 1
+					}
+					previousI = step[previous+edits]
+					previousJ = previousI - previous
+				}
+				for i > previousI && j > previousJ {
+					i, j = i-1, j-1
+					pairs = append(pairs, [2]int{i, j})
+				}
+				i, j = previousI, previousJ
+			}
+			return pairs
 		}
 	}
+	return nil
 }
 
 // pairMoved pairs nodes that went to another parent. Their text must occur just
@@ -275,10 +329,14 @@ func (m *outlineMatch) pairMoved(unique bool) {
 	}
 }
 
-// pairEdited pairs siblings whose text changed, the most alike first. With
-// byPlace, it also pairs the others in order if as many went as came. Both must
-// be next to the same neighbour.
-func (m *outlineMatch) pairEdited(byPlace bool) {
+// pairEdited pairs siblings whose text changed, the most alike first, if they
+// are at least so alike. For 0, it pairs the others in order if as many went as
+// came. Both must be next to the same neighbour.
+func (m *outlineMatch) pairEdited(alike float64) {
+	type candidate struct {
+		a, b  int
+		score float64
+	}
 	for old := range m.old.nodes { // Parents come first.
 		if m.toNext[old] < 0 {
 			continue
@@ -288,37 +346,31 @@ func (m *outlineMatch) pairEdited(byPlace bool) {
 			continue
 		}
 		samePlace := m.places(old)
-		if len(before)*len(after) <= alignLimit/64 {
-			type candidate struct {
-				a, b  int
-				score float64
+		var candidates []candidate
+		if alike == 0 {
+			for i := range before {
+				if len(before) == len(after) && m.old.nodes[before[i]].heading == m.next.nodes[after[i]].heading && samePlace(before[i], after[i]) {
+					candidates = append(candidates, candidate{a: before[i], b: after[i]})
+				}
 			}
-			var candidates []candidate
+		} else if m.budget >= len(before)*len(after) {
+			m.budget -= len(before) * len(after)
 			for _, a := range before {
 				for _, b := range after {
-					if score := m.likeness(a, b); score >= 0.5 && samePlace(a, b) {
+					if !samePlace(a, b) {
+						continue
+					}
+					if score := m.likeness(a, b); score >= alike {
 						candidates = append(candidates, candidate{a, b, score})
 					}
 				}
 			}
 			slices.SortStableFunc(candidates, func(x, y candidate) int { return cmp.Compare(y.score, x.score) })
-			for _, c := range candidates {
-				if m.toNext[c.a] < 0 && m.toOld[c.b] < 0 {
-					m.pair(c.a, c.b)
-				}
-			}
-			before, after = m.unpaired(old)
 		}
-		if byPlace && len(before) == len(after) {
-			for i := range before {
-				if m.old.nodes[before[i]].heading == m.next.nodes[after[i]].heading && samePlace(before[i], after[i]) {
-					m.pair(before[i], after[i])
-				}
-			}
-		}
-		for _, child := range m.old.nodes[old].children {
-			if m.toNext[child] >= 0 {
-				m.pairEqual(child)
+		for _, c := range candidates {
+			if m.toNext[c.a] < 0 && m.toOld[c.b] < 0 {
+				m.pair(c.a, c.b)
+				m.pairEqual(c.a)
 			}
 		}
 	}
@@ -374,7 +426,7 @@ func (m *outlineMatch) likeness(a, b int) float64 {
 	if x.heading != y.heading {
 		return 0
 	}
-	s, t := []rune(strings.Map(unicode.ToLower, x.text)), []rune(strings.Map(unicode.ToLower, y.text))
+	s, t := lower(m.oldLower, a, x.text), lower(m.newLower, b, y.text)
 	shorter, longer := min(len(s), len(t)), max(len(s), len(t))
 	same := 0
 	for same < shorter && s[same] == t[same] {
@@ -403,6 +455,15 @@ func (m *outlineMatch) likeness(a, b int) float64 {
 		score = max(score, float64(shared)/float64(max(len(x.children), len(y.children))))
 	}
 	return score
+}
+
+func lower(known map[int][]rune, node int, text string) []rune {
+	runes, ok := known[node]
+	if !ok {
+		runes = []rune(strings.ToLower(text))
+		known[node] = runes
+	}
+	return runes
 }
 
 // follow returns where the selected task or heading is now. If it is gone, that

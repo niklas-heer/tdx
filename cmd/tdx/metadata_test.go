@@ -128,20 +128,27 @@ this is not: valid: yaml
 // read-only, which protects the file from CLI writes.
 func TestMetadataParsing_OtherKeysAndBadValues(t *testing.T) {
 	for frontmatter, readOnly := range map[string]bool{
-		"title: Plan\nread-only: true\ntags: [a, b]": true,
-		"max-visible: many\nread-only: true":         true,
-		"manual-save: true":                          true,
-		"read-only: true\nmanual-save: false":        false,
-		"title: Plan":                                false,
-		"read-only: true\nmanual-save: null":         true,
-		"read-only: true\ntitle: a\ntitle: b":        true,
-		"read-only: true\nread-only: false":          true,
-		"read-only: many":                            true,
-		"read-only: false\nmanual-save: [many]":      true,
-		"read-only: true\ntitle: many: colons":       true,
-		"\"read-only\": true # many: x\nbad: [":      true,
-		"manual-save: [many\ntitle: x":               true,
-		"title: many: colons":                        false,
+		"title: Plan\nread-only: true\ntags: [a, b]":       true,
+		"max-visible: many\nread-only: true":               true,
+		"manual-save: true":                                true,
+		"read-only: true\nmanual-save: false":              false,
+		"title: Plan":                                      false,
+		"read-only: true\nmanual-save: null":               true,
+		"read-only: true\ntitle: a\ntitle: b":              true,
+		"read-only: true\nread-only: false":                true,
+		"read-only: many":                                  true,
+		"read-only: false\nmanual-save: [many]":            true,
+		"read-only: true\ntitle: many: colons":             true,
+		"\"read-only\": true # many: x\nbad: [":            true,
+		"manual-save: [many\ntitle: x":                     true,
+		"title: many: colons":                              false,
+		"<<: {read-only: true}":                            true,
+		"base: &b {read-only: true}\n<<: [{title: x}, *b]": true,
+		"<<: {read-only: true}\nread-only: false":          false,
+		"read-only:\n  true\ntitle: [":                     true,
+		"  read-only: true\n  title: [":                    true,
+		"read-only: false\ntitle: [":                       false,
+		"# read-only: true\ntitle: [":                      false,
 	} {
 		metadata, clean, err := markdown.ParseMetadata("---\n" + frontmatter + "\n---\n# Todos\n")
 		if got := metadata.GetBool("read-only", false); got != readOnly {
@@ -150,7 +157,7 @@ func TestMetadataParsing_OtherKeysAndBadValues(t *testing.T) {
 		if clean != "# Todos\n" {
 			t.Errorf("%q: frontmatter was not removed: %q", frontmatter, clean)
 		}
-		if bad := strings.Contains(frontmatter, "many"); (err != nil) != bad {
+		if bad := strings.Contains(frontmatter, "many") || strings.Contains(frontmatter, "title: ["); (err != nil) != bad {
 			t.Errorf("%q: unexpected error %v", frontmatter, err)
 		}
 	}

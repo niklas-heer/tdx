@@ -332,6 +332,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		settings := m.FileModel.Metadata
 		if m.history.Undo(&m.FileModel) {
 			m.applyChangedSettings(settings, m.FileModel.Metadata)
+			// Undoing a restored version may add or remove its protection. Only
+			// the user may write across that, with :save.
+			if protectionChanged(settings, m.FileModel.Metadata) {
+				m.ReadOnly = true
+			}
 			m.RefreshAvailableTags()
 			m.InvalidateHeadingsCache()
 			// Focus and folds refer to headings by position; keep them while
@@ -1671,6 +1676,7 @@ func (m Model) handleRecentFilesInput(key string) (tea.Model, tea.Cmd) {
 			}
 
 			// Update model with new file
+			m.applyChangedSettings(m.FileModel.Metadata, fm.Metadata)
 			m.FilePath = selectedFile.Path
 			m.FileModel = *fm
 			m.SelectedIndex = 0

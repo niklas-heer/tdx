@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/niklas-heer/tdx/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,14 @@ func openTestFile(t *testing.T, content string) (Model, string) {
 }
 
 func manyTasks(n int) string { return "# T\n\n" + strings.Repeat("- [ ] task\n", n) }
+
+func numbered(text string, n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, "- [ ] %s %d\n", text, i)
+	}
+	return b.String()
+}
 
 func TestCountsWithZeros(t *testing.T) {
 	for keys, want := range map[string]int{"10j": 10, "20j10k": 10, "105j": 105, "j0j": 2, "99999999999999999999j": 119} {
@@ -143,6 +152,7 @@ func TestKeysActOnTheSelectedTask(t *testing.T) {
 }
 
 func TestReloadKeepsEqualTasksApart(t *testing.T) {
+	many := numbered("Task", 2499)
 	const twice = "# Home\n\n- [ ] Pay\n\n# Work\n\n- [ ] Pay\n"
 	for name, tt := range map[string]struct {
 		before, after string
@@ -158,6 +168,9 @@ func TestReloadKeepsEqualTasksApart(t *testing.T) {
 		"section renamed too":          {twice, "# New\n\n- [ ] Pay\n\n# Home\n\n- [ ] Pay\n\n# Works\n\n- [ ] Pay Friday\n", 1, 2},
 		"subtask renamed": {"- [ ] Home\n  - [ ] Pay\n- [ ] Work\n  - [ ] Pay\n",
 			"- [ ] New\n- [ ] Home\n  - [ ] Pay\n- [ ] Work\n  - [ ] Pay Friday\n", 3, 4},
+		"renamed and added elsewhere": {"# Work\n\n- [ ] Start\n- [ ] Pay\n- [ ] End\n\n# Home\n\n- [ ] Walk\n",
+			"# Work\n\n- [ ] Start\n- [ ] Pay Friday\n- [ ] End\n\n# Home\n\n- [ ] Walk\n- [x] Pay\n", 1, 1},
+		"large list with equal tasks":  {"- [ ] Start\n" + many + many + "- [ ] End\n", "- [ ] Begin\n" + many + many + "- [ ] End\n- [ ] Added\n", 105, 105},
 		"first of two equal deleted":   {"- [x] Pay\n- [ ] Pay\n", "- [ ] Pay\n", 1, 0},
 		"equal parents":                {"- [ ] P\n  - [ ] a\n- [ ] P\n  - [ ] b\n- [ ] z\n", "- [ ] P\n  - [ ] b\n- [ ] z\n", 2, 0},
 		"last subtask deleted":         {"- [ ] a\n- [ ] P\n  - [ ] x\n- [ ] z\n", "- [ ] a\n- [ ] P\n- [ ] z\n", 2, 1},
@@ -293,6 +306,7 @@ func TestRenderedLinksAndCodeMatchTheTags(t *testing.T) {
 		"[link](a(b)#tag) x":   "\x1b]8;;a(b)#tag\x1b\\link\x1b]8;;\x1b\\ x",
 		"[link](<a b>)":        "\x1b]8;;a%20b\x1b\\link\x1b]8;;\x1b\\",
 		"[](a) and [b]() stay": "[](a) and [b]() stay",
+		"[a](<file\x07abc>)":   "[a](<file\x07abc>)",
 	} {
 		if got := RenderTaskText(text, false, styles); got != want {
 			t.Errorf("RenderTaskText(%q) = %q, want %q", text, got, want)
@@ -302,19 +316,94 @@ func TestRenderedLinksAndCodeMatchTheTags(t *testing.T) {
 
 // Following the cursor must not make a large reload slow.
 func BenchmarkReloadLargeFile(b *testing.B) {
-	line := func(prefix string) string {
-		var text strings.Builder
-		for i := range 5000 {
-			fmt.Fprintf(&text, "- [ ] %s %d\n", prefix, i)
-		}
-		return text.String()
+	sections := func(prefix string) string {
+		return strings.Repeat("\n# Section\n\n"+numbered(prefix+strings.Repeat(" description", 32), 125), 40)
 	}
-	for name, after := range map[string]string{"rewritten": line("other"), "same text": strings.Repeat("- [ ] task\n", 5000)} {
-		old, next := newOutline(markdown.ParseMarkdown(line("task"))), newOutline(markdown.ParseMarkdown(after))
+	for name, files := range map[string][2]string{
+		"rewritten": {numbered("task", 5000), numbered("other", 5000)},
+		"same text": {numbered("task", 5000), strings.Repeat("- [ ] task\n", 5000)},
+		"sections":  {sections("old"), sections("new")},
+	} {
+		old, next := newOutline(markdown.ParseMarkdown(files[0])), newOutline(markdown.ParseMarkdown(files[1]))
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {
 				matchOutlines(old, next)
 			}
 		})
+	}
+}
+
+// A restored version, another file or a forced save may bring its own
+// protection. No key may write to a protected file without :save.
+func TestProtectionFollowsTheFile(t *testing.T) {
+	const protected = "---\nread-only: true\n---\n- [ ] old\n"
+	restore := func(m Model, snapshot string) Model {
+		m.Config().ReadVersionFunc = func(string, int64) (string, error) { return snapshot, nil }
+		m.VersionsList = []VersionInfo{{ID: 1}}
+		next, _ := m.restoreSelectedVersion()
+		return next.(Model)
+	}
+	check := func(t *testing.T, path, want string) {
+		t.Helper()
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Fatalf("the file is %q, want %q", got, want)
+		}
+	}
+	t.Run("undo of a restore", func(t *testing.T) {
+		m, path := openTestFile(t, "- [ ] A\n")
+		m = restore(m, protected)
+		m.ProcessPipedInput([]byte("u"))
+		check(t, path, protected)
+		m.ProcessPipedInput([]byte(":save\r"))
+		check(t, path, "- [ ] A\n")
+	})
+	t.Run("undo of a restore in manual save", func(t *testing.T) {
+		const open = "---\nread-only: false\n---\n- [ ] old\n"
+		m, path := openTestFile(t, "- [ ] A\n")
+		m.ProcessPipedInput([]byte(":manual-save\r "))
+		m = restore(m, open)
+		m.ProcessPipedInput([]byte("u"))
+		check(t, path, open)
+		if !m.FileModel.Todos[0].Checked {
+			t.Fatal("undo lost the unsaved check")
+		}
+	})
+	t.Run("forced restore", func(t *testing.T) {
+		m, path := openTestFile(t, "- [ ] A\n")
+		if err := os.WriteFile(path, []byte("- [ ] external\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m = restore(m, protected)
+		m.ConflictDiffMode = false // Dismissed.
+		executeCommand(&m, "force-save")
+		m.ProcessPipedInput([]byte(" "))
+		check(t, path, protected)
+	})
+	t.Run("another file", func(t *testing.T) {
+		m, path := openTestFile(t, "---\nread-only: false\n---\n- [ ] A\n")
+		m.Config().Defaults.ReadOnly = true
+		other := filepath.Join(filepath.Dir(path), "two.md")
+		if err := os.WriteFile(other, []byte("- [ ] B\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m.RecentFilesMode, m.RecentFiles = true, []config.RecentFile{{Path: other}}
+		m.ProcessPipedInput([]byte("\r "))
+		if m.FilePath != other || !m.ReadOnly {
+			t.Fatalf("opened %q with manual save %v", m.FilePath, m.ReadOnly)
+		}
+		check(t, other, "- [ ] B\n")
+	})
+}
+
+func TestSavedSectionsFromEarlierVersions(t *testing.T) {
+	m, _ := openTestFile(t, "# [Work](<work plan>)\n\n- [ ] File\n\n# ``a `b` c``\n\n- [ ] Buy\n")
+	refs := m.sectionRefs()
+	for i, old := range []string{"[Work](work plan)", "`a `b` c`"} {
+		if got := findSection(refs, config.SectionRef{Path: []string{old}, Occurrence: 1}); got != i {
+			t.Errorf("%q is section %d, want %d in %v", old, got, i, refs)
+		}
+	}
+	if got := findSection(refs, config.SectionRef{Path: []string{"Gone"}, Occurrence: 1}); got != -1 {
+		t.Errorf("found a missing section at %d", got)
 	}
 }
