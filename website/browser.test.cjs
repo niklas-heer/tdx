@@ -33,7 +33,8 @@ async function open(browser, options = {}, address = "/") {
     const policy = fs.readFileSync(path.join(root, "_headers"), "utf8").match(/Content-Security-Policy: (.*)/)[1];
     await page.route(origin + "/**", (route) => {
       const name = new URL(route.request().url()).pathname;
-      const file = path.join(root, name === "/" ? "index.html" : name);
+      // Cloudflare serves changelog.html at /changelog.
+      const file = path.join(root, { "/": "index.html", "/changelog": "changelog.html" }[name] ?? name);
       return route.fulfill({
         body: fs.readFileSync(file),
         headers: { "content-type": types[path.extname(file)], "content-security-policy": policy },
@@ -173,7 +174,7 @@ async function layout(browser) {
     }
     assert.deepEqual(
       await page.evaluate(() =>
-        [...document.querySelectorAll("h1, h2, p, table, .command, .keys, header, .poster")]
+        [...document.querySelectorAll("h1, h2, p, table, .command, .keys, header, header nav, .poster")]
           .filter((e) => !e.matches(".sr") && e.scrollWidth > e.clientWidth + 1)
           .map((e) => e.className || e.textContent),
       ),
@@ -193,7 +194,8 @@ async function layout(browser) {
   const links = await page.locator("a").evaluateAll((all) => all.map((a) => a.href));
   for (const link of ["https://nheer.io/?v=1", "https://youtu.be/Z2-yN1zXzK4", "https://github.com/niklas-heer/tdx"])
     assert.ok(links.includes(link), link);
-  assert.ok(links.some((link) => /\/releases\/tag\/v\d+\.\d+\.\d+$/.test(link)));
+  assert.ok(links.some((link) => /\/changelog#v\d+\.\d+\.\d+$/.test(link)));
+  assert.ok(links.includes(origin + "/changelog"));
   assert.equal(await page.locator("link[rel=canonical]").getAttribute("href"), origin + "/");
   await close(page);
 }
@@ -215,6 +217,118 @@ async function accessibility(browser) {
       }
       await close(page);
     }
+}
+
+// The changelog. The request check in open() also proves that it sends no counts.
+async function changelog(browser) {
+  const page = await open(browser, { permissions: ["clipboard-read", "clipboard-write"] }, "/changelog");
+  const versions = await page.locator(".release").evaluateAll((all) => all.map((e) => e.id.slice(1)));
+  const newest = versions[0];
+  assert.deepEqual(
+    await page.locator("#list a").evaluateAll((all) => all.map((a) => a.hash)),
+    versions.map((version) => "#v" + version),
+  );
+  assert.equal(await page.locator("link[rel=canonical]").getAttribute("href"), origin + "/changelog");
+  assert.equal(await page.locator('script[src="/app.js"], [data-count]').count(), 0);
+  assert.equal(await page.locator('a[href="https://github.com/niklas-heer/tdx/releases.atom"]').count(), 1);
+  const anchors = await page.locator('a[href^="#"]').evaluateAll((all) => all.map((a) => a.hash.slice(1)));
+  for (const id of new Set(anchors)) assert.equal(await page.locator(`[id="${id}"]`).count(), 1, "#" + id);
+
+  for (const width of [320, 360, 390, 640, 768, 960, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        [...document.querySelectorAll("h1, h2, h3, p, li, pre, .command, header, header nav")]
+          .filter((e) => !e.matches(".sr") && e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.className || e.textContent),
+      ),
+      [],
+      "Nothing is cut off at " + width,
+    );
+    // A jump puts the version at the top, with nothing over it.
+    for (const version of [newest, "0.15.0", "0.12.0", "0.7.0"]) {
+      await page.evaluate((hash) => (location.hash = hash), "v" + version);
+      const { y, seen } = await page.evaluate((id) => {
+        const heading = document.getElementById(id).querySelector("h2");
+        const { left, top } = heading.querySelector(".number").getBoundingClientRect();
+        return { y: top, seen: heading.contains(document.elementFromPoint(left + 20, top + 10)) };
+      }, "v" + version);
+      assert.ok(y >= 0 && y < 260 && seen, `v${version} is in view at ${width}: ${y}`);
+    }
+  }
+
+  // The version list by keyboard, with the arrow following the page.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('#list a[href="#v0.12.0"]').focus();
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), "none");
+  await page.keyboard.press("Enter");
+  assert.equal(new URL(page.url()).hash, "#v0.12.0");
+  await page.waitForFunction(() => document.querySelector("#list [aria-current]").hash === "#v0.12.0");
+  await page.keyboard.press("Tab"); // The browser goes on from the version it jumped to.
+  assert.equal(await page.evaluate(() => document.activeElement.closest(".release")?.id), "v0.12.0");
+
+  // Newer versions become open boxes, and the notes to read are linked.
+  const answer = page.locator("#answer");
+  await page.selectOption("#have", "0.13.0");
+  assert.equal(await page.locator("#list .open").count(), versions.indexOf("0.13.0"));
+  assert.match(await answer.innerText(), new RegExp(`^${versions.indexOf("0.13.0")} newer versions\\. Before you upgrade, read `));
+  const notes = await page.evaluate(() =>
+    [...document.querySelectorAll(".release.open")].filter((e) => e.querySelector(".before")).map((e) => "#" + e.id),
+  );
+  assert.deepEqual(await answer.locator("a").evaluateAll((all) => all.map((a) => a.hash)), notes);
+  assert.equal(await page.locator("#v0\\.13\\.0 .have").innerText(), "You have this version");
+  await page.selectOption("#have", newest);
+  assert.equal(await answer.innerText(), "You have the latest version.");
+  await page.selectOption("#have", "");
+  assert.equal(await answer.innerText(), "");
+  assert.equal(await page.locator(".open, .have").count(), 0);
+
+  await page.click("#copy");
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    "brew update\nbrew upgrade niklas-heer/tap/tdx",
+  );
+  await close(page);
+
+  const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+  for (const colorScheme of ["light", "dark"])
+    for (const width of [390, 768, 1440]) {
+      const page = await open(browser, { colorScheme, viewport: { width, height: 900 } }, "/changelog");
+      await page.evaluate(axe);
+      for (const version of ["", "0.9.0"]) {
+        await page.selectOption("#have", version);
+        const { violations } = await page.evaluate(() => window.axe.run());
+        assert.deepEqual(
+          violations.flatMap((v) => v.nodes.map((n) => `${colorScheme} ${v.id}: ${n.target} ${n.failureSummary}`)),
+          [],
+        );
+      }
+      await page.selectOption("#have", "");
+      await shot(page, `changelog-${width}-${colorScheme}`);
+      await page.evaluate(() => (location.hash = "v0.12.0"));
+      await shot(page, `changelog-${width}-${colorScheme}-middle`);
+      await close(page);
+    }
+
+  // Without JavaScript nothing is missing, and no control is left without a use.
+  const plain = await (await browser.newContext({ javaScriptEnabled: false, reducedMotion: "reduce" })).newPage();
+  const html = live
+    ? await (await plain.request.get(origin + "/changelog")).text()
+    : fs.readFileSync(path.join(root, "changelog.html"), "utf8");
+  await plain.route(origin + "/**", (route) => {
+    const name = new URL(route.request().url()).pathname;
+    if (name === "/changelog") return route.fulfill({ body: html, contentType: "text/html" });
+    if (live) return route.continue();
+    return route.fulfill({ body: fs.readFileSync(path.join(root, name)), contentType: types[path.extname(name)] });
+  });
+  await plain.goto(origin + "/changelog#v0.12.0");
+  assert.equal(await plain.locator(".release:visible").count(), versions.length);
+  assert.equal(await plain.locator("#list a:visible").count(), versions.length);
+  assert.ok(await plain.locator("#hint").isVisible());
+  assert.equal(await plain.locator("button:visible, select:visible").count(), 0);
+  assert.ok(await plain.locator("#v0\\.12\\.0").evaluate((e) => Math.abs(e.getBoundingClientRect().top) < 2));
+  await plain.context().close();
 }
 
 // Emulate a visible visit offline. Every request fails, so this also checks
@@ -273,12 +387,14 @@ async function counters(browser) {
 
 (async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  const browser = await chromium.launch();
+  // Without this, Linux rounds the font's width up, and the terminal rows wrap earlier.
+  const browser = await chromium.launch({ args: ["--font-render-hinting=none"] });
   try {
     await keyboard(browser);
     await touch(browser, "phone", { viewport: { width: 390, height: 740 }, isMobile: true });
     await layout(browser);
     await accessibility(browser);
+    await changelog(browser);
     // Only the local tests emulate visitors with counting enabled.
     if (live) {
       const page = await open(browser);
@@ -288,16 +404,16 @@ async function counters(browser) {
   } finally {
     await browser.close();
   }
-  // Safari's engine, when Playwright has it.
-  if (fs.existsSync(webkit.executablePath())) {
-    const safari = await webkit.launch();
+  // Safari's engine, when Playwright has it and the system can start it.
+  const safari = await webkit.launch().catch(() => null);
+  if (safari)
     try {
       await touch(safari, "safari", { viewport: { width: 390, height: 740 }, isMobile: true });
     } finally {
       await safari.close();
     }
-  } else console.log("Skipped WebKit: it is not installed.");
-  console.log("Keyboard, touch, layout and accessibility passed", live ? origin : "locally");
+  else console.log("Skipped WebKit: it is not installed or cannot start here.");
+  console.log("Keyboard, touch, layout, accessibility and changelog passed", live ? origin : "locally");
   console.log(live ? "Live 404 passed. No counts sent." : "Counter checks passed.");
 })().catch((e) => {
   console.error(e);

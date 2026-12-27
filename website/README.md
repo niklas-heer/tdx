@@ -15,6 +15,7 @@ mise run test:site
 ```
 
 - `unit.test.mjs` checks the demo's behavior, compares its diff with Git's, and tests the Worker and the generated configuration.
+- `changelog.test.mjs` checks the changelog page and its data.
 - `browser.test.cjs` gives the built files to Chromium under the live site's content security policy. It uses the demo by keyboard and by touch, checks ten widths, light and dark colors, accessibility, the copied commands and the exact requests a visit would send. The touch part also runs in WebKit when it is installed. Add `--shots DIR` to save screenshots.
 
 To look at the page, serve the folder, for example with `python3 -m http.server -d dist/website`.
@@ -23,14 +24,13 @@ To look at the page, serve the folder, for example with `python3 -m http.server 
 
 `public/tdx.js` holds the demo's behavior and screens. `public/app.js` connects it to the page. The demo follows tdx's code in `internal/tui`: the same symbols, default theme, status bar and filter lists.
 
-It offers `j`, `k`, arrows, counts such as `3j`, `gg`, `G`, Space, Enter, `t`, `p`, `D`, `u`, `?` and Esc. Other tdx keys explain what they do in tdx. The differences from tdx are:
+It offers `j`, `k`, arrows, counts such as `10j`, `gg`, `G`, Space, Enter, `t`, `p`, `D`, `u`, `?` and Esc. Other tdx keys explain what they do in tdx. The differences from tdx are:
 
 - A tap checks a task. tdx itself has no mouse or touch input.
-- When a filter hides the selected task, the demo selects the nearest visible one. tdx shows no selection until the next `j` or `k`.
 - Tab leaves the terminal, so keyboard visitors can reach the rest of the page. In tdx it indents a task.
 - Dim text is a little lighter than tdx's, so that it stays readable at this size.
 
-After a change to the look or keys of tdx, compare the demo with the real program. This needs tmux and takes about 20 seconds:
+After a change to the look or keys of tdx, compare the demo with the real program. This needs tmux and takes about 30 seconds:
 
 ```sh
 mise run build
@@ -38,6 +38,10 @@ node website/parity.mjs ./tdx
 ```
 
 It presses the same keys in both and stops at the first screen or file that differs.
+
+## Changelog
+
+`changelog.mjs` lists every release, newest first. `build.mjs` turns it into the page at `/changelog`. Add an entry for each release. The build fails when the newest entry does not match the version in `tdx.toml`.
 
 ## Daily totals
 

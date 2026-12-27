@@ -34,8 +34,9 @@
             <a class="brand" href="/">tdx</a>
             <nav aria-label="Main">
               <a href="#video">Video</a>
+              <a href="/changelog">Changelog</a>
               <a href="https://github.com/niklas-heer/tdx" data-count="github">GitHub</a>
-              <a href="https://nheer.io/?v=1">nheer.io</a>
+              <a class="extra" href="https://nheer.io/?v=1">nheer.io</a>
               <a class="button" href="#install">Install</a>
             </nav>
           </header>
@@ -199,7 +200,7 @@ done: Fix login loop !p1 #api
         </div>
         <p class="after">
           Then run <code>tdx todo.md</code> in any folder, and press <kbd>?</kbd> for help.
-          <a href="https://github.com/niklas-heer/tdx/releases/tag/v{{version}}" data-count="github">What’s new in {{version}}</a>
+          <a href="/changelog#v{{version}}">What’s new in {{version}}</a>
         </p>
         <p id="copied" class="sr" role="status"></p>
       </section>
@@ -207,6 +208,7 @@ done: Fix login loop !p1 #api
 
     <footer class="paper">
       <nav aria-label="Footer">
+        <a href="/changelog">Changelog</a>
         <a href="https://nheer.io/?v=1">More projects at nheer.io</a>
         <a href="https://github.com/niklas-heer/tdx" data-count="github">GitHub</a>
         <a href="https://github.com/niklas-heer/tdx/blob/main/LICENSE" data-count="github">MIT license</a>
@@ -214,7 +216,7 @@ done: Fix login loop !p1 #api
       </nav>
       <p>Built by <a href="https://nheer.com/">Niklas Heer</a>.</p>
       <p>
-        This site keeps daily totals of seven things: page loads, the first
+        This page keeps daily totals of seven things: page loads, the first
         check, filter and undo in the list above, and clicks on install, GitHub
         and video links. Copying an install command counts as install. Your
         list stays in this tab. There are no cookies or visitor IDs, and Do Not

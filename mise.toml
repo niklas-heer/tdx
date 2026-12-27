@@ -235,9 +235,9 @@ description = "Build the website in dist/website (Node.js 22+)"
 run = "node website/build.mjs"
 
 [tasks."test:site"]
-description = "Test the website's demo, counting and browser behavior (setup in website/README.md)"
+description = "Test the website's demo, changelog, counting and browser behavior (setup in website/README.md)"
 depends = ["site"]
-run = ["node --test website/unit.test.mjs", "node website/browser.test.cjs"]
+run = ["node --test website/unit.test.mjs website/changelog.test.mjs", "node website/browser.test.cjs"]
 
 [tasks.deploy-site]
 description = "Publish tdx.nheer.io with Cloudflare Wrangler (needs COUNTER_SERVICE)"

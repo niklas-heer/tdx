@@ -1,0 +1,379 @@
+/* The changelog is one long file on paper. The terminal beside it lists the
+   versions, as tdx lists the sections of a file. A change is a checked box. A
+   step before you upgrade is an open one. */
+.log {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lead,
+.side,
+.older {
+  min-width: 0;
+  padding-inline: var(--gutter);
+}
+header [aria-current] {
+  font-weight: 700;
+  text-decoration: none;
+}
+h1 {
+  padding-block: 1.4rem 0;
+  color: var(--soft);
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: var(--row);
+}
+
+/* One release */
+.release {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  padding-block: 2.5rem;
+  scroll-margin-top: 0;
+}
+.older .release {
+  border-top: 1px solid var(--line);
+}
+.release h2 {
+  font-size: 1.5rem;
+}
+.number {
+  text-decoration: none;
+}
+.mark::before {
+  color: var(--soft);
+  content: "## ";
+  content: "## " / "";
+}
+.number:hover .mark::before {
+  color: inherit;
+}
+.title {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 1.0625rem;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+.release h3 {
+  font-weight: 400;
+}
+.kind h3 {
+  color: var(--soft);
+}
+.kind,
+.before {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem 1rem;
+}
+.before {
+  padding: 1rem 1.25rem 1.15rem;
+  border-radius: 4px;
+}
+.before h3,
+.flag {
+  color: #e0af68;
+  font-weight: 700;
+}
+.release ul {
+  display: grid;
+  gap: 0.6rem;
+  max-width: 44rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.release li {
+  position: relative;
+  padding-inline-start: 6ch;
+  overflow-wrap: anywhere;
+}
+.release li::before {
+  position: absolute;
+  left: 0;
+  color: var(--soft);
+  content: "- [ ]";
+  content: "- [ ]" / "";
+}
+.release li::after {
+  position: absolute;
+  top: 0;
+  left: 3ch;
+  color: var(--violet);
+  font-weight: 700;
+  content: "x";
+  content: "x" / "";
+}
+.release .thanks {
+  color: var(--soft);
+}
+.release .thanks::before,
+.release .thanks::after {
+  content: none;
+}
+.before li::before {
+  color: var(--dim);
+}
+.release.open li::after,
+.release:not(.done) .before li::after {
+  content: none;
+}
+.release code {
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+  background: var(--here);
+}
+.before code {
+  background: #1e2030;
+}
+/* The line you jumped to, as the file marks the selected line. */
+.release:target:not(.latest) h2 {
+  background: var(--here);
+  box-shadow: 0 0 0 0.75rem var(--here);
+}
+
+/* The latest release is the headline. */
+.latest {
+  padding-block: 0.75rem 3rem;
+  scroll-margin-top: 100vh;
+}
+.latest h2 {
+  font-size: clamp(3rem, 7vw, 6.5rem);
+  letter-spacing: -0.06em;
+  line-height: 1.05;
+}
+.latest .number {
+  display: inline-block;
+  margin-inline-start: -0.1em;
+  white-space: nowrap;
+}
+.latest .mark {
+  position: relative;
+  white-space: pre;
+}
+.latest .mark::before {
+  color: inherit;
+  content: "[ ] ";
+  content: "[ ] " / "";
+}
+.latest .mark::after {
+  position: absolute;
+  left: calc(1ch - 0.06em);
+  color: var(--violet);
+  content: "x";
+  content: "x" / "";
+}
+.latest.open .mark::after {
+  content: none;
+}
+.latest .title {
+  margin-top: 0.75rem;
+  font-size: clamp(1.35rem, 2.1vw, 1.9rem);
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+/* The terminal */
+.update {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+  padding-block: 2.5rem;
+}
+.side h2 {
+  font-size: 1.25rem;
+}
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-block: 1.25rem;
+  font-size: 0.875rem;
+}
+.legend,
+.ask,
+#hint,
+#list h3 {
+  color: var(--dim);
+}
+#yours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+select {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--dim);
+  border-radius: 4px;
+  background: #1e2030;
+  color: var(--text);
+  font: inherit;
+}
+#list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#list h3 {
+  font-size: inherit;
+  font-weight: 400;
+}
+#list a {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+#list b {
+  display: inline-block;
+  min-width: 6ch;
+}
+#list .flag {
+  position: absolute;
+}
+.about {
+  margin-inline-start: 1ch;
+}
+.box::before {
+  color: var(--checked);
+  content: "[✓] ";
+  content: "[✓] " / "";
+}
+.open .box::before {
+  color: var(--dim);
+  content: "[ ] ";
+  content: "[ ] " / "";
+}
+.about {
+  color: var(--dim);
+}
+#list code {
+  color: inherit;
+}
+#list a:hover,
+#list a:hover .about,
+#list [aria-current],
+#list [aria-current] .about {
+  color: #7dcfff;
+}
+/* Phones: a way back to the version list, where tdx has its status bar. */
+.bar {
+  position: sticky;
+  bottom: 0;
+  margin-inline: calc(-1 * var(--gutter));
+}
+.bar a {
+  display: block;
+  padding: 0.6rem var(--gutter);
+  font-size: 0.875rem;
+}
+.meta .have {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+@media (min-width: 40rem) {
+  .kind {
+    grid-template-columns: 8ch minmax(0, 1fr);
+  }
+}
+@media (min-width: 60rem) {
+  .log {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: auto 1fr;
+  }
+  .side {
+    grid-area: 1 / 2 / span 2;
+  }
+  /* The version list stays beside the page while you read. */
+  .versions {
+    position: sticky;
+    top: 0;
+    max-height: 100vh;
+  }
+  #list {
+    margin-inline: -0.5rem;
+    padding-inline: 0.5rem;
+    overflow-y: auto;
+    scrollbar-color: #3b4261 transparent;
+    scrollbar-width: thin;
+    line-height: 1.4rem;
+  }
+  #list a {
+    padding-inline-start: 2ch;
+  }
+  #list [aria-current]::before {
+    position: absolute;
+    left: 0;
+    content: "➜";
+    content: "➜" / "";
+  }
+  .bar {
+    display: none;
+  }
+}
+@media (min-width: 60rem) and (max-width: 74.99rem) {
+  .command pre {
+    padding-inline: 0.6rem;
+    font-size: 0.75rem;
+  }
+  .command button {
+    min-width: 4rem;
+    padding-inline: 0.5rem;
+  }
+}
+@media (max-width: 59.99rem) {
+  html {
+    scroll-padding-bottom: 4rem;
+  }
+  .latest {
+    padding-bottom: 2.5rem;
+  }
+  .older .release:first-child {
+    border-top: 0;
+  }
+  .versions {
+    padding-bottom: 2.5rem;
+    border-top: 1px solid var(--line);
+  }
+  /* A grid of version numbers instead of 33 long rows. */
+  #list ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr));
+    margin-bottom: 0.75rem;
+  }
+  #list a {
+    line-height: 2.5rem;
+  }
+  .about {
+    display: none;
+  }
+  select {
+    min-height: 2.75rem;
+  }
+  .command button {
+    min-width: 4.6rem;
+  }
+}
+@media (max-width: 24rem) {
+  .command {
+    flex-direction: column;
+  }
+  .command button {
+    min-height: 2.75rem;
+    border-radius: 0 0 3px 3px;
+  }
+}

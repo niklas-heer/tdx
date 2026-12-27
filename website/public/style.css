@@ -188,6 +188,12 @@ header nav {
   letter-spacing: -0.04em;
   text-decoration: none;
 }
+@media (max-width: 30rem), (min-width: 60rem) and (max-width: 74.99rem) {
+  /* The footer has this link too. */
+  header .extra {
+    display: none;
+  }
+}
 .pitch {
   display: grid;
   gap: 1.1rem;
@@ -676,7 +682,7 @@ footer p {
 }
 @media (max-width: 30rem) {
   header nav {
-    gap: 0.4rem 0.9rem;
+    gap: 0.4rem 0.7rem;
     font-size: 0.8125rem;
   }
   .button {
