@@ -3,7 +3,7 @@ set -e
 
 # Configuration
 VERSION="${1:-}"
-TAP_REPO="${TAP_REPO:-/Users/nheer/Projects/github.com/niklas-heer/homebrew-tap}"
+TAP_REPO="${TAP_REPO:-$(cd "$(dirname "$0")/../.." && pwd)/homebrew-tap}"
 FORMULA="$TAP_REPO/Formula/tdx.rb"
 REPO="niklas-heer/tdx"
 
@@ -60,5 +60,6 @@ echo "Formula updated!"
 echo ""
 echo "Next steps:"
 echo "  cd $TAP_REPO"
-echo "  git add -A && git commit -m 'tdx ${VERSION}'"
-echo "  git push"
+echo "  git switch -c update/tdx-${VERSION}"
+echo "  git commit -am 'chore: update tdx to v${VERSION}'"
+echo "  git push -u origin HEAD && gh pr create --fill"

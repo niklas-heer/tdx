@@ -321,12 +321,9 @@ func (doc *ASTDocument) writeBlockText(buf *bytes.Buffer, child ast.Node, checkb
 			// Preserve full markdown link syntax [text](url)
 			if entering {
 				buf.WriteByte('[')
-				// Collect link text from children
+				// The label may hold emphasis, code or an image, like the rest.
 				for linkChild := node.FirstChild(); linkChild != nil; linkChild = linkChild.NextSibling() {
-					if textNode, ok := linkChild.(*ast.Text); ok {
-						segment := textNode.Segment
-						buf.Write(segment.Value(doc.Source))
-					}
+					doc.writeBlockText(buf, linkChild, nil)
 				}
 				buf.WriteByte(']')
 				buf.WriteByte('(')

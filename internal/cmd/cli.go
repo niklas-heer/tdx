@@ -227,7 +227,7 @@ func (s Service) CheckReadOnly(path string) error {
 func (s Service) readOnlyError(fm *markdown.FileModel) error {
 	if fm.Metadata != nil && fm.Metadata.ReadOnly != nil {
 		if *fm.Metadata.ReadOnly {
-			return fmt.Errorf("read-only file: its frontmatter sets read-only: true")
+			return fmt.Errorf("read-only file: its frontmatter sets read-only or manual-save")
 		}
 		return nil
 	}

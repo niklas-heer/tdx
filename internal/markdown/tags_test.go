@@ -25,3 +25,15 @@ func TestExtractTagsUnicodeAndLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestFormattedLinkLabelKeepsItsText(t *testing.T) {
+	for content, want := range map[string]string{
+		"- [ ] [**bold** rest](https://x.y/a)": "[bold rest](https://x.y/a)",
+		"- [ ] [`code` rest](https://x.y/a)":   "[`code` rest](https://x.y/a)",
+		"- [ ] see [plain](https://x.y/a) #ok": "see [plain](https://x.y/a) #ok",
+	} {
+		if got := ParseMarkdown("# T\n\n" + content + "\n").Todos[0].Text; got != want {
+			t.Errorf("%q became %q, want %q", content, got, want)
+		}
+	}
+}
