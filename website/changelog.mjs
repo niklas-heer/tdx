@@ -68,7 +68,8 @@ export default [
       "`tdx last` opens the file you used most recently and skips deleted files. Before, a file you opened often could come first.",
       "Undo keeps your section focus and folds when the headings have not changed.",
       "Commands that change different files at the same time no longer fail on the shared version history.",
-      "Copying with `wl-copy` or `xclip` reports success, wrapped lines keep their colors and links, and Zsh completion loads from your `$fpath`.",
+      "Copying with `wl-copy` or `xclip` now reports success, and wrapped lines keep their colors and links.",
+      "Zsh completion loads by itself when you save it as `_tdx` in a Zsh completions folder (one listed in `$fpath`).",
     ],
     security: [
       "Only your user account can now read the version history and the recent files list. tdx also corrects the permissions of existing files.",

@@ -14,6 +14,13 @@ function choose() {
     release.classList.toggle("open", i < mine);
     release.classList.toggle("done", Boolean(version) && i >= mine);
     links[i].classList.toggle("open", i < mine);
+    // The boxes are drawn for the eye only. Say the same in words.
+    links[i].querySelector(".state")?.remove();
+    if (!version || i > mine) return;
+    const state = document.createElement("span");
+    state.className = "sr state";
+    state.textContent = i < mine ? " (newer)" : " (your version)";
+    links[i].append(state);
   });
   document.querySelector(".have")?.remove();
   if (version) {
@@ -40,14 +47,21 @@ function choose() {
 el("have").addEventListener("change", choose);
 el("yours").hidden = false;
 el("hint").hidden = true;
-choose(); // The browser may restore a choice after a reload.
+choose();
+// The browser may restore a choice after a reload, or later on the way back.
+addEventListener("pageshow", choose);
 
 // --- The arrow in the version list follows the page ---
 
 let here = null;
 function follow() {
-  let at = releases.findLastIndex((release) => release.getBoundingClientRect().top < innerHeight * 0.3);
-  if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) at = releases.length - 1;
+  const top = (release) => release.getBoundingClientRect().top;
+  let at = releases.findLastIndex((release) => top(release) < 48);
+  // The last versions cannot reach the top of the window. Trust the jump there.
+  if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) {
+    const target = releases.findIndex((release) => "#" + release.id === location.hash);
+    at = target > at && top(releases[target]) < innerHeight ? target : releases.length - 1;
+  }
   const link = links[Math.max(0, at)];
   if (link === here) return;
   here?.removeAttribute("aria-current");
@@ -61,10 +75,12 @@ function follow() {
 }
 addEventListener("scroll", follow, { passive: true });
 addEventListener("resize", follow);
+addEventListener("hashchange", follow);
 follow();
 
 // --- Copy the update commands ---
 
+let reset;
 el("copy").hidden = false;
 el("copy").addEventListener("click", async () => {
   const command = el("copy").previousElementSibling;
@@ -72,7 +88,8 @@ el("copy").addEventListener("click", async () => {
     await navigator.clipboard.writeText(command.textContent);
     el("copy").textContent = "Copied";
     el("copied").textContent = "Commands copied.";
-    setTimeout(() => {
+    clearTimeout(reset);
+    reset = setTimeout(() => {
       el("copy").textContent = "Copy";
       el("copied").textContent = "";
     }, 2200);

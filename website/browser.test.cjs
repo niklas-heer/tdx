@@ -234,7 +234,7 @@ async function changelog(browser) {
   const anchors = await page.locator('a[href^="#"]').evaluateAll((all) => all.map((a) => a.hash.slice(1)));
   for (const id of new Set(anchors)) assert.equal(await page.locator(`[id="${id}"]`).count(), 1, "#" + id);
 
-  for (const width of [320, 360, 390, 640, 768, 960, 1024, 1280, 1440, 1920]) {
+  for (const width of [320, 360, 390, 640, 768, 960, 1024, 1200, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.deepEqual(
@@ -265,6 +265,19 @@ async function changelog(browser) {
   await page.keyboard.press("Enter");
   assert.equal(new URL(page.url()).hash, "#v0.12.0");
   await page.waitForFunction(() => document.querySelector("#list [aria-current]").hash === "#v0.12.0");
+  const marked = (version) =>
+    page.waitForFunction((hash) => document.querySelector("#list [aria-current]").hash === hash, "#v" + version);
+  await page.goBack(); // To the last jump above.
+  await marked("0.7.0");
+  await page.goForward();
+  await marked("0.12.0");
+  // Short releases, and those too near the end to reach the top.
+  for (const version of ["0.15.3", "0.9.1", "0.2.1", "0.2.0", "0.12.0"]) {
+    await page.click(`#list a[href="#v${version}"]`);
+    await marked(version);
+  }
+  const rows = await page.locator("#list a").evaluateAll((all) => all.map((a) => a.getBoundingClientRect().height));
+  assert.ok(Math.min(...rows) >= 24, "Versions are easy to hit");
   await page.keyboard.press("Tab"); // The browser goes on from the version it jumped to.
   assert.equal(await page.evaluate(() => document.activeElement.closest(".release")?.id), "v0.12.0");
 
@@ -277,12 +290,30 @@ async function changelog(browser) {
     [...document.querySelectorAll(".release.open")].filter((e) => e.querySelector(".before")).map((e) => "#" + e.id),
   );
   assert.deepEqual(await answer.locator("a").evaluateAll((all) => all.map((a) => a.hash)), notes);
+  assert.equal(await page.locator("#list .state").count(), versions.indexOf("0.13.0") + 1);
+  assert.match(await page.locator('#list a[href="#v0.13.0"]').textContent(), /\(your version\)$/);
+  // The choice still counts after a visit to another page.
+  await page.goto(origin + "/404.html");
+  await page.goBack();
+  await page.waitForFunction(
+    () => document.querySelector("#have").value === "0.13.0" && document.querySelector("#answer").textContent,
+  );
   assert.equal(await page.locator("#v0\\.13\\.0 .have").innerText(), "You have this version");
+  await page.selectOption("#have", versions.at(-1));
+  assert.match(await answer.innerText(), new RegExp(`^${versions.length - 1} newer versions`));
+  await page.selectOption("#have", versions[1]);
+  assert.match(await answer.innerText(), /^1 newer version\. /);
   await page.selectOption("#have", newest);
   assert.equal(await answer.innerText(), "You have the latest version.");
   await page.selectOption("#have", "");
   assert.equal(await answer.innerText(), "");
   assert.equal(await page.locator(".open, .have").count(), 0);
+
+  // The skip link goes past the header.
+  await page.focus(".skip");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest("header"))), false);
 
   await page.click("#copy");
   assert.equal(

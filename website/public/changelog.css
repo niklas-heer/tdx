@@ -147,7 +147,7 @@ h1 {
   scroll-margin-top: 100vh;
 }
 .latest h2 {
-  font-size: clamp(3rem, 7vw, 6.5rem);
+  font-size: clamp(2.5rem, 7vw + 0.6rem, 6.5rem);
   letter-spacing: -0.06em;
   line-height: 1.05;
 }
@@ -239,7 +239,7 @@ select {
 }
 #list b {
   display: inline-block;
-  min-width: 6ch;
+  min-width: 7ch;
 }
 #list .flag {
   position: absolute;
@@ -306,11 +306,11 @@ select {
   }
   #list {
     margin-inline: -0.5rem;
-    padding-inline: 0.5rem;
+    padding: 0.4rem 0.5rem;
     overflow-y: auto;
     scrollbar-color: #3b4261 transparent;
     scrollbar-width: thin;
-    line-height: 1.4rem;
+    line-height: 1.5rem;
   }
   #list a {
     padding-inline-start: 2ch;
@@ -325,7 +325,7 @@ select {
     display: none;
   }
 }
-@media (min-width: 60rem) and (max-width: 74.99rem) {
+@media (min-width: 60rem) and (max-width: 80rem) {
   .command pre {
     padding-inline: 0.6rem;
     font-size: 0.75rem;
@@ -375,5 +375,40 @@ select {
   .command button {
     min-height: 2.75rem;
     border-radius: 0 0 3px 3px;
+  }
+}
+@media print {
+  :root {
+    color-scheme: light;
+    --paper: #fff;
+    --term: #fff;
+    --here: #fff;
+    --ink: #000;
+    --text: #000;
+    --soft: #444;
+    --dim: #444;
+    --violet: #000;
+  }
+  .side,
+  .bar,
+  .skip,
+  header nav,
+  footer nav {
+    display: none;
+  }
+  .log {
+    display: block;
+  }
+  .before h3,
+  .before code {
+    background: none;
+    color: #000;
+  }
+  .before {
+    border: 1px solid #000;
+  }
+  h2,
+  h3 {
+    break-after: avoid;
   }
 }
