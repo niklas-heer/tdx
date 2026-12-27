@@ -36,8 +36,16 @@ func ParseMetadata(content string) (*Metadata, string, error) {
 	contentWithoutFrontmatter := strings.TrimPrefix(content, matches[0])
 
 	metadata := &Metadata{}
-	settings, err := frontmatterSettings(yamlContent)
-	problems := []error{err}
+	var document yaml.Node
+	if err := yaml.Unmarshal([]byte(yamlContent), &document); err != nil {
+		metadata.ReadOnly = protectionInBrokenYAML(yamlContent)
+		return metadata, contentWithoutFrontmatter, err
+	}
+	var settings []setting
+	if len(document.Content) > 0 {
+		settings = mappingSettings(document.Content[0], map[*yaml.Node]bool{})
+	}
+	var problems []error
 	for _, setting := range settings {
 		problems = append(problems, metadata.set(setting.key, setting.value))
 	}
@@ -51,42 +59,67 @@ func ParseMetadata(content string) (*Metadata, string, error) {
 
 type setting struct {
 	key   string
-	value *yaml.Node // nil if the value is not valid YAML
+	value *yaml.Node
 }
 
-// settingRegex matches a line that starts with one of tdx's own keys.
-var settingRegex = regexp.MustCompile(`(?m)^["']?(filter-done|max-visible|show-headings|word-wrap|read-only|manual-save)["']?[ \t]*:(?:[ \t].*)?\r?$`)
-
-// frontmatterSettings lists the top-level keys and values in order. Other
-// programs keep their own keys here, and one mistake among them must not switch
-// off read-only, so tdx's keys are still read from YAML that does not parse.
-func frontmatterSettings(content string) ([]setting, error) {
-	var document yaml.Node
-	err := yaml.Unmarshal([]byte(content), &document)
-	if err == nil {
-		return mappingSettings(&document), nil
+// mappingSettings lists the keys and values of a mapping, and those it takes
+// over from others with <<. Its own keys win.
+func mappingSettings(node *yaml.Node, seen map[*yaml.Node]bool) (settings []setting) {
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
 	}
-	var settings []setting
-	for _, match := range settingRegex.FindAllStringSubmatch(content, -1) {
-		var line yaml.Node
-		if yaml.Unmarshal([]byte(match[0]), &line) != nil {
-			settings = append(settings, setting{key: match[1]})
-			continue
-		}
-		settings = append(settings, mappingSettings(&line)...)
-	}
-	return settings, err
-}
-
-func mappingSettings(document *yaml.Node) (settings []setting) {
-	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
+	if node.Kind != yaml.MappingNode || seen[node] {
 		return nil
 	}
-	pairs := document.Content[0].Content
-	for i := 0; i+1 < len(pairs); i += 2 {
-		settings = append(settings, setting{pairs[i].Value, pairs[i+1]})
+	seen[node] = true
+	own := map[string]bool{}
+	var merged []*yaml.Node
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		switch {
+		case key.Tag != "!!merge":
+			settings = append(settings, setting{key.Value, value})
+			own[key.Value] = true
+		case value.Kind == yaml.SequenceNode:
+			merged = append(merged, value.Content...)
+		default:
+			merged = append(merged, value)
+		}
+	}
+	for _, other := range merged {
+		found := mappingSettings(other, seen)
+		for _, setting := range found {
+			if !own[setting.key] {
+				settings = append(settings, setting)
+			}
+		}
+		for _, setting := range found {
+			own[setting.key] = true // The first mapping wins.
+		}
 	}
 	return settings
+}
+
+var (
+	commentRegex    = regexp.MustCompile(`(?m)(?:^|[ \t])#.*$`)
+	protectionRegex = regexp.MustCompile(`(read-only|manual-save)["']?\s*:\s*([^\s,}]*)`)
+)
+
+// protectionInBrokenYAML looks for read-only and manual-save in frontmatter that
+// does not parse. A mistake elsewhere must not open the file to writes, so
+// anything but a plain false protects it.
+func protectionInBrokenYAML(content string) *bool {
+	found := map[string]*bool{}
+	for _, match := range protectionRegex.FindAllStringSubmatch(commentRegex.ReplaceAllString(content, ""), -1) {
+		on := !strings.EqualFold(match[2], "false")
+		if known := found[match[1]]; known == nil || on {
+			found[match[1]] = &on
+		}
+	}
+	if manualSave := found["manual-save"]; manualSave != nil {
+		return manualSave
+	}
+	return found["read-only"]
 }
 
 // set stores one setting. A value of the wrong type changes nothing.
@@ -112,9 +145,6 @@ func (m *Metadata) set(key string, value *yaml.Node) error {
 }
 
 func decodeSetting[T any](value *yaml.Node, target **T) error {
-	if value == nil {
-		return errors.New("not valid YAML")
-	}
 	var decoded *T
 	if err := value.Decode(&decoded); err != nil {
 		return err
