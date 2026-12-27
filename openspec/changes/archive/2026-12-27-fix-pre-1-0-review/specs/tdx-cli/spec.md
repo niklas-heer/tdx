@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Hashtag recognition
-A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_`. A `#` that follows a letter, a digit, a backtick or web-address punctuation SHALL NOT start a tag. Listing, filtering, JSON output and highlighting SHALL use the same rule.
+A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_`. A `#` inside a code span, a link destination or a web address, or directly after a letter, mark, digit or web-address punctuation, SHALL NOT start a tag. Listing, filtering, JSON output and highlighting SHALL use the same rule.
 
 #### Scenario: Tag with non-ASCII letters
 - **WHEN** a task contains `#größe`
@@ -12,7 +12,7 @@ A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_
 - **THEN** neither SHALL add a tag
 
 ### Requirement: Selection stays on a visible task
-Choosing a tag, priority or due-date filter SHALL move the cursor to a visible task when the filter hides the selected one. Reloading an externally changed file SHALL keep the cursor on the selected task when that task still exists.
+Setting or clearing a filter, editing, sorting and deleting SHALL leave the cursor on a visible task when one exists. Reloading a changed file, automatically or with `:reload`, SHALL keep the cursor on the selected task, telling equal tasks apart by their section and parent. Every key SHALL act on the task that the cursor marks.
 
 #### Scenario: Filter hides the selected task
 - **WHEN** a user chooses a filter that hides the selected task
@@ -21,6 +21,17 @@ Choosing a tag, priority or due-date filter SHALL move the cursor to a visible t
 #### Scenario: Another program adds a task above the cursor
 - **WHEN** the file reloads with a new task above the selected one
 - **THEN** the cursor SHALL stay on the same task
+
+#### Scenario: Equal tasks in two sections
+- **WHEN** the selected `Pay` task under Work is renamed by another program while Home has a `Pay` task too
+- **THEN** the cursor SHALL stay on the renamed task under Work
+
+### Requirement: Frontmatter settings are independent
+An unknown frontmatter key or an invalid value SHALL NOT switch off the other settings. `manual-save` SHALL be accepted as the newer name of `read-only` and SHALL win when both are set.
+
+#### Scenario: Frontmatter shared with another program
+- **WHEN** a file sets `title: Plan` and `read-only: true`
+- **THEN** CLI commands SHALL refuse to change the file
 
 ### Requirement: Counts before movement keys
 A number typed before a movement key SHALL accept every digit and SHALL stop at the end of the list when it is larger than the list.

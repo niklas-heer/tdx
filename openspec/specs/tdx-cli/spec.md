@@ -94,7 +94,7 @@ The TUI SHALL support keyboard navigation, deletion, and toggling of todos, imme
   - `k` or Up arrow: move the selection up by one todo.
   - Enter: toggle the checked state of the currently selected todo.
   - `d`: delete the currently selected todo immediately (no confirmation prompt).
-  - `q` or `Esc`: exit the TUI.
+  - `Esc`: exit the TUI.
 - Navigation behavior:
   - Moving up or down SHALL move the selected indicator accordingly.
   - If the selection attempts to move past the first or last item, the implementation MAY either wrap around or clamp to the edge, but SHALL do so consistently.
@@ -109,10 +109,10 @@ The TUI SHALL support keyboard navigation, deletion, and toggling of todos, imme
   - After each toggle or deletion, the updated todo state SHALL be written back to `todo.md` using the atomic write behavior defined in previous requirements.
   - The written file SHALL reflect all toggles and deletions performed so far.
 - Exit behavior:
-  - Pressing `q` or `Esc` SHALL terminate the TUI and exit the process, unless the document has changes that are not on disk.
+  - Pressing `Esc`, `Ctrl+C` or `Ctrl+D` SHALL terminate the TUI and exit the process, unless the document has changes that are not on disk.
   - In the interactive TUI, with unsaved changes, the first quit key (`Esc`, `Ctrl+C` or `Ctrl+D`) SHALL keep the TUI open and show a one-line warning that the changes would be lost, in place of any other view or overlay so it is never hidden; pressing a quit key again after the warning has been shown SHALL exit without saving, while a quit key arriving together with the first (within a short delay) or reported as a key repeat SHALL NOT confirm. Any other key SHALL cancel the pending quit.
   - Piped (non-interactive) input has no one to confirm a quit; it SHALL keep stopping at `q` or `Esc`, and no quit key SHALL show a warning or consume the next scripted key.
-  - On normal exit (including via `q` or `Esc`), the process exit code SHALL be `0`, assuming no I/O errors occurred.
+  - On normal exit (including via `Esc`), the process exit code SHALL be `0`, assuming no I/O errors occurred.
 
 #### Scenario: Toggle selected todo and persist
 - **WHEN** the user runs `tdx` to launch the TUI  
@@ -124,7 +124,7 @@ The TUI SHALL support keyboard navigation, deletion, and toggling of todos, imme
 
 #### Scenario: Quit TUI without error
 - **WHEN** the user runs `tdx` to launch the TUI  
-- **AND** presses `q` or `Esc`  
+- **AND** presses `Esc`  
 - **THEN** the TUI SHALL exit cleanly  
 - **AND** the process exit code SHALL be `0` if no errors occurred during I/O.
 
@@ -213,7 +213,7 @@ The CLI and TUI SHALL provide clear, minimal error handling and consistent, tast
 - For error conditions (e.g., invalid index, unreadable/writable file, internal parsing errors):
   - The CLI SHALL:
     - Print a clear error message to standard error.
-    - Use a visible color (e.g., red) and a short prefix such as `Error:` or similar.
+    - Start it with the prefix `tdx:` and use no color, so that scripts can log it.
     - Exit with a non-zero exit code.
   - The system SHALL avoid printing stack traces or overly verbose debug information by default.
 
@@ -299,7 +299,7 @@ The tag and priority menus SHALL keep the selected option visible during navigat
 - **THEN** the menu SHALL keep the selected option in view without changing the selection
 
 ### Requirement: Hashtag recognition
-A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_`. A `#` that follows a letter, a digit, a backtick or web-address punctuation SHALL NOT start a tag. Listing, filtering, JSON output and highlighting SHALL use the same rule.
+A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_`. A `#` inside a code span, a link destination or a web address, or directly after a letter, mark, digit or web-address punctuation, SHALL NOT start a tag. Listing, filtering, JSON output and highlighting SHALL use the same rule.
 
 #### Scenario: Tag with non-ASCII letters
 - **WHEN** a task contains `#größe`
@@ -310,7 +310,7 @@ A tag SHALL be `#` followed by letters, marks or digits of any script, `-` or `_
 - **THEN** neither SHALL add a tag
 
 ### Requirement: Selection stays on a visible task
-Choosing a tag, priority or due-date filter SHALL move the cursor to a visible task when the filter hides the selected one. Reloading an externally changed file SHALL keep the cursor on the selected task when that task still exists.
+Setting or clearing a filter, editing, sorting and deleting SHALL leave the cursor on a visible task when one exists. Reloading a changed file, automatically or with `:reload`, SHALL keep the cursor on the selected task, telling equal tasks apart by their section and parent. Every key SHALL act on the task that the cursor marks.
 
 #### Scenario: Filter hides the selected task
 - **WHEN** a user chooses a filter that hides the selected task
@@ -319,6 +319,17 @@ Choosing a tag, priority or due-date filter SHALL move the cursor to a visible t
 #### Scenario: Another program adds a task above the cursor
 - **WHEN** the file reloads with a new task above the selected one
 - **THEN** the cursor SHALL stay on the same task
+
+#### Scenario: Equal tasks in two sections
+- **WHEN** the selected `Pay` task under Work is renamed by another program while Home has a `Pay` task too
+- **THEN** the cursor SHALL stay on the renamed task under Work
+
+### Requirement: Frontmatter settings are independent
+An unknown frontmatter key or an invalid value SHALL NOT switch off the other settings. `manual-save` SHALL be accepted as the newer name of `read-only` and SHALL win when both are set.
+
+#### Scenario: Frontmatter shared with another program
+- **WHEN** a file sets `title: Plan` and `read-only: true`
+- **THEN** CLI commands SHALL refuse to change the file
 
 ### Requirement: Counts before movement keys
 A number typed before a movement key SHALL accept every digit and SHALL stop at the end of the list when it is larger than the list.

@@ -374,6 +374,13 @@ func (m *Model) GetDocumentTree() *DocumentTree {
 		m.documentTree = m.BuildDocumentTree()
 		m.treeDirty = false
 	}
+	// SelectedIndex is the cursor. A tree built before the cursor moved must not
+	// send the next edit to the task that was selected then.
+	if node := m.documentTree.GetSelectedNode(); node == nil || node.TodoIndex != m.SelectedIndex {
+		if at := m.documentTree.findNodeByTodoIndex(m.SelectedIndex); at >= 0 {
+			m.documentTree.Selected = at
+		}
+	}
 	return m.documentTree
 }
 

@@ -188,7 +188,7 @@ func (m Model) handleHeadingInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.history.Cancel(&m.FileModel)
 			return m, nil
 		}
-		m.history.Commit()
+		m.history.CommitChange(&m.FileModel)
 		m.HeadingInput = ""
 		m.InputBuffer = ""
 		m.CursorPos = 0

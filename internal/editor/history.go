@@ -48,6 +48,16 @@ func (h *History) Commit() {
 	h.past = append(h.past, h.pending)
 	h.pending = nil
 }
+
+// CommitChange keeps the provisional snapshot only if the document differs from
+// it. An edit that failed or changed nothing must not take up an undo step.
+func (h *History) CommitChange(doc *markdown.FileModel) {
+	if h.pending != nil && doc != nil && markdown.SerializeMarkdown(h.pending) == markdown.SerializeMarkdown(doc) {
+		h.pending = nil
+		return
+	}
+	h.Commit()
+}
 func (h *History) Cancel(doc *markdown.FileModel) bool {
 	if h.pending == nil || doc == nil {
 		return false

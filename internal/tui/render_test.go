@@ -24,10 +24,8 @@ func TestColorizeDueDatesLocalDay(t *testing.T) {
 	})
 }
 
-// TestRenderInlineCode_Links tests that markdown links are properly rendered
-func TestRenderInlineCode_Links(t *testing.T) {
-	identity := func(s string) string { return s }
-
+// TestRenderTaskText_Links tests that markdown links are properly rendered
+func TestRenderTaskText_Links(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
@@ -57,7 +55,7 @@ func TestRenderInlineCode_Links(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := RenderInlineCode(tt.input, false, identity, identity, identity)
+			result := RenderTaskText(tt.input, false, defaultStyles())
 
 			// The result should contain the link text but not the URL in brackets
 			if !strings.Contains(result, tt.expected) {
@@ -80,13 +78,14 @@ func TestRenderInlineCode_Links(t *testing.T) {
 	}
 }
 
-// TestRenderInlineCode_Code tests that inline code is properly rendered
-func TestRenderInlineCode_Code(t *testing.T) {
-	identity := func(s string) string { return s }
+// TestRenderTaskText_Code tests that inline code is properly rendered
+func TestRenderTaskText_Code(t *testing.T) {
 	codeStyle := func(s string) string { return "[CODE:" + s + "]" }
 
 	input := "Use `grep` to search"
-	result := RenderInlineCode(input, false, identity, identity, codeStyle)
+	styles := defaultStyles()
+	styles.Code = codeStyle
+	result := RenderTaskText(input, false, styles)
 
 	// Should contain styled code
 	if !strings.Contains(result, "[CODE: grep ]") {
@@ -99,12 +98,10 @@ func TestRenderInlineCode_Code(t *testing.T) {
 	}
 }
 
-// TestRenderInlineCode_NoMarkdown tests plain text passes through
-func TestRenderInlineCode_NoMarkdown(t *testing.T) {
-	identity := func(s string) string { return s }
-
+// TestRenderTaskText_NoMarkdown tests plain text passes through
+func TestRenderTaskText_NoMarkdown(t *testing.T) {
 	input := "Plain text with no formatting"
-	result := RenderInlineCode(input, false, identity, identity, identity)
+	result := RenderTaskText(input, false, defaultStyles())
 
 	if result != input {
 		t.Errorf("Expected plain text to pass through unchanged, got: %s", result)
@@ -118,7 +115,7 @@ func TestRenderTodoLine_LinksWithWordWrap(t *testing.T) {
 
 	// Pre-render the text (this is what view.go does)
 	plainText := "Check [Google](https://google.com) for more information"
-	renderedText := RenderInlineCode(plainText, false, identity, cyanStyle, identity)
+	renderedText := RenderTaskText(plainText, false, defaultStyles())
 
 	// Verify the rendered text contains OSC 8 codes
 	if !strings.Contains(renderedText, "\x1b]8;;https://google.com\x1b\\") {
@@ -160,7 +157,7 @@ func TestRenderTodoLine_LinksWithoutWordWrap(t *testing.T) {
 	cyanStyle := func(s string) string { return s }
 
 	plainText := "Visit [GitHub](https://github.com) today"
-	renderedText := RenderInlineCode(plainText, false, identity, cyanStyle, identity)
+	renderedText := RenderTaskText(plainText, false, defaultStyles())
 
 	prefix := " 1 ➜ [ ] "
 	prefixWidth := 10

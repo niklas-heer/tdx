@@ -274,8 +274,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case "space", "enter":
 		if len(m.FileModel.Todos) > 0 {
-			m.saveHistory()
-			m.Err = m.applyAction(editor.Action{Kind: editor.Toggle, Index: m.SelectedIndex})
+			_, m.Err = m.edit(editor.Action{Kind: editor.Toggle, Index: m.SelectedIndex})
 			m.writeIfPersist()
 			// Adjust selection if item is now hidden by any filter
 			if !m.isTodoVisible(m.SelectedIndex) {
@@ -310,7 +309,6 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case "d":
 		if len(m.FileModel.Todos) > 0 {
-			m.saveHistory()
 			m.deleteCurrent()
 		}
 
@@ -331,7 +329,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case "u":
 		headings := slices.Clone(m.GetHeadings())
-		if m.undo() {
+		if m.history.Undo(&m.FileModel) {
 			m.RefreshAvailableTags()
 			m.InvalidateHeadingsCache()
 			// Focus and folds refer to headings by position; keep them while
@@ -366,12 +364,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.SearchMode = true
 			m.InputBuffer = ""
 			m.CursorPos = 0
-			m.SearchCursor = 0
-			// Initialize with all todos
-			m.SearchResults = nil
-			for i := range m.FileModel.Todos {
-				m.SearchResults = append(m.SearchResults, i)
-			}
+			m.updateSearchResults()
 		}
 
 	case "t":
@@ -437,8 +430,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab":
 		// Indent: make current todo a child of its previous sibling
 		if len(m.FileModel.Todos) > 0 {
-			m.saveHistory()
-			if err := m.applyAction(editor.Action{Kind: editor.Indent, Index: m.SelectedIndex}); err == nil {
+			if _, err := m.edit(editor.Action{Kind: editor.Indent, Index: m.SelectedIndex}); err == nil {
 				m.InvalidateDocumentTree()
 				m.writeIfPersist()
 			}
@@ -448,8 +440,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "shift+tab":
 		// Outdent: move current todo up one level in hierarchy
 		if len(m.FileModel.Todos) > 0 {
-			m.saveHistory()
-			if err := m.applyAction(editor.Action{Kind: editor.Outdent, Index: m.SelectedIndex}); err == nil {
+			if index, err := m.edit(editor.Action{Kind: editor.Outdent, Index: m.SelectedIndex}); err == nil {
+				m.SelectedIndex = index
 				m.InvalidateDocumentTree()
 				m.writeIfPersist()
 			}
@@ -491,11 +483,6 @@ func (m Model) handleInputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch key {
 	case "enter", "ctrl+m":
-		if m.InputBuffer == "" {
-			m.history.Cancel(&m.FileModel)
-		} else {
-			m.history.Commit()
-		}
 		if m.InputMode {
 			if m.InputBuffer != "" {
 				m.addNewTodo()
@@ -506,10 +493,12 @@ func (m Model) handleInputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.Err = m.applyAction(editor.Action{Kind: editor.Edit, Index: m.SelectedIndex, Text: m.InputBuffer})
 				m.InvalidateDocumentTree() // Text change affects document tree
 				m.RefreshAvailableTags()   // Edit may add or remove tags
+				m.adjustSelectionForFilter()
 				m.writeIfPersist()
 			}
 			m.EditMode = false
 		}
+		m.history.CommitChange(&m.FileModel)
 
 	case "esc":
 		m.InputMode = false
@@ -668,7 +657,7 @@ func (m Model) handleMoveKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.InvalidateDocumentTree()
 
 	case "enter":
-		m.history.Commit()
+		m.history.CommitChange(&m.FileModel)
 		m.writeIfPersist()
 		m.MoveMode = false
 
@@ -796,6 +785,7 @@ func (m Model) handleFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Clear all filters
 		m.FilteredTags = []string{}
 		m.InvalidateDocumentTree()
+		m.adjustSelectionForFilter()
 
 	case "down", "ctrl+n", "ctrl+j", "j":
 		// Move down in tag list
@@ -853,6 +843,7 @@ func (m Model) handlePriorityFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		// Clear all priority filters
 		m.FilteredPriorities = []int{}
 		m.InvalidateDocumentTree()
+		m.adjustSelectionForFilter()
 
 	case "down", "ctrl+n", "ctrl+j", "j":
 		// Move down in priority list
@@ -904,6 +895,7 @@ func (m Model) handleDueFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Clear due date filter
 		m.FilteredDueDate = ""
 		m.InvalidateDocumentTree()
+		m.adjustSelectionForFilter()
 
 	case "down", "ctrl+n", "ctrl+j", "j":
 		// Move down in filter list
@@ -1055,18 +1047,12 @@ func (m Model) handleCommandKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 // Helper functions
 
-func (m *Model) saveHistory() { m.history.Push(&m.FileModel) }
-
-// undo skips snapshots that equal the document. Edits that failed or changed
-// nothing leave them behind, and restoring one would look like a dead key.
-func (m *Model) undo() bool {
-	current := markdown.SerializeMarkdown(&m.FileModel)
-	for m.history.Undo(&m.FileModel) {
-		if markdown.SerializeMarkdown(&m.FileModel) != current {
-			return true
-		}
-	}
-	return false
+// edit applies an action and remembers how to undo it.
+func (m *Model) edit(action editor.Action) (int, error) {
+	m.history.Begin(&m.FileModel)
+	index, err := editor.Apply(&m.FileModel, action)
+	m.history.CommitChange(&m.FileModel)
+	return index, err
 }
 
 func (m *Model) applyAction(action editor.Action) error {
@@ -1260,8 +1246,9 @@ func (m *Model) deleteCurrent() {
 	}
 
 	// Perform the deletion
-	if err := m.applyAction(editor.Action{Kind: editor.Delete, Index: deletedIdx}); err != nil {
+	if _, err := m.edit(editor.Action{Kind: editor.Delete, Index: deletedIdx}); err != nil {
 		m.Err = err
+		m.InvalidateDocumentTree()
 		return
 	}
 	m.InvalidateHeadingsCache()
@@ -1403,31 +1390,9 @@ func (m *Model) reloadIfChanged() {
 	if diskFM == nil {
 		return
 	}
-	m.followSelection(diskFM)
-	m.FileModel = *diskFM
-	m.RefreshAvailableTags()
+	m.replaceDocument(diskFM)
 	m.history.Clear()
 	m.Err = err
-	m.clearSections()
-	m.InvalidateHeadingsCache()
-}
-
-// followSelection keeps the cursor on the selected task when another program
-// moved it, so that the next key does not act on a different task. A task that
-// is gone leaves the cursor where it was.
-func (m *Model) followSelection(next *markdown.FileModel) {
-	if m.SelectedIndex < 0 || m.SelectedIndex >= len(m.FileModel.Todos) {
-		return
-	}
-	text, best := m.FileModel.Todos[m.SelectedIndex].Text, -1
-	for i, todo := range next.Todos {
-		if todo.Text == text && (best < 0 || util.Abs(i-m.SelectedIndex) < util.Abs(best-m.SelectedIndex)) {
-			best = i
-		}
-	}
-	if best >= 0 {
-		m.SelectedIndex = best
-	}
 }
 
 func (m *Model) recordSaveError(err error, localContent string) {
@@ -1942,10 +1907,10 @@ func (m Model) restoreSelectedVersion() (tea.Model, tea.Cmd) {
 	// Reload from disk.
 	reloaded, readErr := m.Config().Store.ReadFile(m.FilePath)
 	if reloaded != nil {
-		m.FileModel = *reloaded
+		m.replaceDocument(reloaded)
 		m.applyFileMetadata()
-		m.InvalidateHeadingsCache()
 		m.InvalidateDocumentTree()
+		m.adjustSelectionForFilter()
 	}
 	m.Err = errors.Join(saveErr, readErr)
 
