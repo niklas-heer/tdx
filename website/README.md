@@ -16,9 +16,9 @@ mise run test:site
 
 - `unit.test.mjs` checks the demo's behavior, compares its diff with Git's, and tests the Worker and the generated configuration.
 - `changelog.test.mjs` checks the changelog page and its data.
-- `browser.test.cjs` gives the built files to Chromium under the live site's content security policy. It uses the demo by keyboard and by touch, checks ten widths, light and dark colors, accessibility, the copied commands and the exact requests a visit would send. The touch part also runs in WebKit when it is installed. Add `--shots DIR` to save screenshots.
+- `browser.test.cjs` gives the built files to Chromium under the live site's content security policy. It uses the demo by keyboard and by touch, checks ten widths, light and dark colors, accessibility, the copied commands and the exact requests a visit would send. It also checks the changelog: ten widths, anchors, keyboard use, accessibility, and that it works without JavaScript and sends no counts. The touch part also runs in WebKit when it can start. Add `--shots DIR` to save screenshots.
 
-To look at the page, serve the folder, for example with `python3 -m http.server -d dist/website`.
+To look at the page, serve the folder, for example with `python3 -m http.server -d dist/website`. There the changelog is at `/changelog.html`; Cloudflare serves it at `/changelog`.
 
 ## The demo
 
@@ -41,11 +41,13 @@ It presses the same keys in both and stops at the first screen or file that diff
 
 ## Changelog
 
-`changelog.mjs` lists every release, newest first. `build.mjs` turns it into the page at `/changelog`. Add an entry for each release. The build fails when the newest entry does not match the version in `tdx.toml`.
+`changelog.mjs` lists every release, newest first. `build.mjs` turns it into the page at `/changelog`. Add an entry for each release. The build fails when the newest entry does not match the version in `tdx.toml`, when versions or dates are out of order, or when a backtick or bracket is not closed.
+
+Text is plain, with only `` `code` `` and `[text](https://...)`. A line that starts with "Thanks to " gets no checkbox. `public/changelog.js` adds the version picker, the position marker and the copy button. The page works without it.
 
 ## Daily totals
 
-The page can report seven fixed actions, each at most once per page load:
+The home page can report seven fixed actions, each at most once per page load. The changelog counts nothing.
 
 | Action | Counted when |
 | --- | --- |
