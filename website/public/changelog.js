@@ -54,7 +54,7 @@ addEventListener("pageshow", choose);
 // --- The arrow in the version list follows the page ---
 
 let here = null;
-function follow() {
+function follow(event) {
   const top = (release) => release.getBoundingClientRect().top;
   let at = releases.findLastIndex((release) => top(release) < 48);
   // The last versions cannot reach the top of the window. Trust the jump there.
@@ -63,7 +63,8 @@ function follow() {
     at = target > at && top(releases[target]) < innerHeight ? target : releases.length - 1;
   }
   const link = links[Math.max(0, at)];
-  if (link === here) return;
+  // A new window size can move the arrow out of the list without changing it.
+  if (link === here && event?.type !== "resize") return;
   here?.removeAttribute("aria-current");
   here = link;
   link.setAttribute("aria-current", "true");

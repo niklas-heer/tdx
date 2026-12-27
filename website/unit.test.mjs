@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { diff, plain, press, sample, screen, start, tap, tasks, visible } from "./public/tdx.js";
 import worker from "./worker.mjs";
 
@@ -194,7 +195,7 @@ test("only fixed, empty, same-origin POSTs reach the private counters", async ()
 
 test("the production configuration needs a Worker name and keeps it out of Git", () => {
   const configure = (name) =>
-    spawnSync(process.execPath, [new URL("config.mjs", import.meta.url).pathname], {
+    spawnSync(process.execPath, [fileURLToPath(new URL("config.mjs", import.meta.url))], {
       env: { ...process.env, COUNTER_SERVICE: name },
     }).status;
   assert.notEqual(configure(""), 0);

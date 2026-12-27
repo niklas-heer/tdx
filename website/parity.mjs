@@ -42,11 +42,11 @@ try {
     writeFileSync(file, state.text);
     tmux(
       "new-session", "-d", "-x", String(columns), "-y", String(height), "-c", home,
-      "env", "HOME=" + home, "XDG_CONFIG_HOME=" + join(home, "config"), "PS1=$ ", "ENV=", "TERM=screen-256color", "/bin/sh",
+      "env", "HOME=" + home, "XDG_CONFIG_HOME=" + join(home, "config"), "TDX_BINARY=" + binary, "PS1=$ ", "ENV=", "TERM=screen-256color", "/bin/sh",
     );
     await pause(300);
     // A function keeps the long path to the binary out of the prompt line.
-    tmux("send-keys", `tdx() { '${binary}' "$@"; }; clear`, "Enter");
+    tmux("send-keys", 'tdx() { "$TDX_BINARY" "$@"; }; clear', "Enter");
     await pause(300);
     tmux("send-keys", "tdx todo.md", "Enter");
     await pause(1200);

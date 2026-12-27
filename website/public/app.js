@@ -143,7 +143,9 @@ function message(event) {
 }
 
 function spoken() {
-  if (state.mode === "help") return "Help is open. Press Escape to close it.";
+  // The drawn help is hidden from screen readers, so say the keys instead.
+  if (state.mode === "help")
+    return `Help is open. ${el("keys-help").textContent.trim().replace(/\s+/g, " ")} Press Escape to close help.`;
   if (state.mode === "list") {
     const task = tasks(state.text)[state.selected];
     const shown = visible(state);

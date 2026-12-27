@@ -96,6 +96,7 @@ async function keyboard(browser) {
   assert.match(await say(page), /^In tdx, n adds a task/);
   await page.keyboard.press("?");
   assert.match(await page.innerText("#screen"), /NAVIGATION/);
+  assert.match(await page.locator("#announce").textContent(), /^Help is open\. j and k move, space checks .* Press Escape to close help\.$/);
   await page.keyboard.press("Escape");
   // Leaving tdx and the terminal.
   await page.keyboard.press("Escape");
@@ -271,6 +272,16 @@ async function changelog(browser) {
   await marked("0.7.0");
   await page.goForward();
   await marked("0.12.0");
+  // A lower window must not leave the arrow outside the list.
+  await page.click('#list a[href="#v0.4.0"]');
+  await marked("0.4.0");
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.waitForFunction(() => {
+    const [row, box] = ["#list [aria-current]", "#list"].map((q) => document.querySelector(q).getBoundingClientRect());
+    return row.top >= box.top && row.bottom <= box.bottom;
+  }, null, { timeout: 5000 });
+  await marked("0.4.0");
+  await page.setViewportSize({ width: 1440, height: 900 });
   // Short releases, and those too near the end to reach the top.
   for (const version of ["0.15.3", "0.9.1", "0.2.1", "0.2.0", "0.12.0"]) {
     await page.click(`#list a[href="#v${version}"]`);
