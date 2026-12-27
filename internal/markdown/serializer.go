@@ -176,11 +176,11 @@ func serializeNode(doc *ASTDocument, node ast.Node, buf *bytes.Buffer, depth int
 
 	case *ast.CodeSpan:
 		// Write inline code
-		buf.WriteString("`")
+		var code bytes.Buffer
 		for child := n.FirstChild(); child != nil; child = child.NextSibling() {
-			serializeNode(doc, child, buf, depth)
+			serializeNode(doc, child, &code, depth)
 		}
-		buf.WriteString("`")
+		writeCodeSpan(buf, code.String())
 
 	case *ast.CodeBlock, *ast.FencedCodeBlock:
 		// Handle code blocks
@@ -224,7 +224,7 @@ func serializeNode(doc *ASTDocument, node ast.Node, buf *bytes.Buffer, depth int
 			serializeNode(doc, child, buf, depth)
 		}
 		buf.WriteString("](")
-		buf.Write(n.Destination)
+		writeDestination(buf, n.Destination)
 		if n.Title != nil {
 			buf.WriteString(` "`)
 			buf.Write(n.Title)
@@ -239,7 +239,7 @@ func serializeNode(doc *ASTDocument, node ast.Node, buf *bytes.Buffer, depth int
 			serializeNode(doc, child, buf, depth)
 		}
 		buf.WriteString("](")
-		buf.Write(n.Destination)
+		writeDestination(buf, n.Destination)
 		if n.Title != nil {
 			buf.WriteString(` "`)
 			buf.Write(n.Title)

@@ -329,7 +329,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case "u":
 		headings := slices.Clone(m.GetHeadings())
+		settings := m.FileModel.Metadata
 		if m.history.Undo(&m.FileModel) {
+			m.applyChangedSettings(settings, m.FileModel.Metadata)
 			m.RefreshAvailableTags()
 			m.InvalidateHeadingsCache()
 			// Focus and folds refer to headings by position; keep them while
@@ -658,6 +660,7 @@ func (m Model) handleMoveKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case "enter":
 		m.history.CommitChange(&m.FileModel)
+		m.adjustSelectionForFilter()
 		m.writeIfPersist()
 		m.MoveMode = false
 
@@ -1076,6 +1079,7 @@ func (m *Model) addNewTodo() {
 	m.InvalidateHeadingsCache() // New todo may affect heading positions
 	m.InvalidateDocumentTree()  // New todo affects document tree
 	m.RefreshAvailableTags()    // New todo may introduce new tags
+	m.adjustSelectionForFilter()
 	m.writeIfPersist()
 }
 
@@ -1907,10 +1911,9 @@ func (m Model) restoreSelectedVersion() (tea.Model, tea.Cmd) {
 	// Reload from disk.
 	reloaded, readErr := m.Config().Store.ReadFile(m.FilePath)
 	if reloaded != nil {
+		m.history.Begin(&m.FileModel)
 		m.replaceDocument(reloaded)
-		m.applyFileMetadata()
-		m.InvalidateDocumentTree()
-		m.adjustSelectionForFilter()
+		m.history.CommitChange(&m.FileModel)
 	}
 	m.Err = errors.Join(saveErr, readErr)
 

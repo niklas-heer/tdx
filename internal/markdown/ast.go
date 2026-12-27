@@ -306,15 +306,14 @@ func (doc *ASTDocument) writeBlockText(buf *bytes.Buffer, child ast.Node, checkb
 			}
 		case *ast.CodeSpan:
 			if entering {
-				// Code spans need special handling
-				buf.WriteByte('`')
+				var code bytes.Buffer
 				for child := node.FirstChild(); child != nil; child = child.NextSibling() {
 					if textNode, ok := child.(*ast.Text); ok {
 						segment := textNode.Segment
-						buf.Write(segment.Value(doc.Source))
+						code.Write(segment.Value(doc.Source))
 					}
 				}
-				buf.WriteByte('`')
+				writeCodeSpan(buf, code.String())
 				return ast.WalkSkipChildren, nil
 			}
 		case *ast.Link:
@@ -327,7 +326,7 @@ func (doc *ASTDocument) writeBlockText(buf *bytes.Buffer, child ast.Node, checkb
 				}
 				buf.WriteByte(']')
 				buf.WriteByte('(')
-				buf.Write(node.Destination)
+				writeDestination(buf, node.Destination)
 				buf.WriteByte(')')
 				return ast.WalkSkipChildren, nil
 			}

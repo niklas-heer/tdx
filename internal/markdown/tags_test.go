@@ -19,6 +19,13 @@ func TestExtractTagsUnicodeAndLinks(t *testing.T) {
 		"cafe\u0301#menu [docs](https://x)#tag":    {"tag"},
 		"a lone ` before #tag":                     {"tag"},
 		"#start and #start again":                  {"start"},
+		"[jump](foo(bar(baz))#dest) #ok":           {"ok"},
+		"[a [b] c](<x y#dest>)#ok":                 {"ok"},
+		"[jump](a(b #tag":                          {"tag"},
+		"[a `#code` #label](x)":                    {"label"},
+		"`` one #tag ` two":                        {"tag"},
+		"\\`#tag\\`":                               {"tag"},
+		"<a href=\"#top\">up</a> x <y #tag> z":     {"tag"},
 	} {
 		if got := ExtractTags(text); !slices.Equal(got, want) {
 			t.Errorf("ExtractTags(%q) = %q, want %q", text, got, want)
@@ -34,6 +41,24 @@ func TestFormattedLinkLabelKeepsItsText(t *testing.T) {
 	} {
 		if got := ParseMarkdown("# T\n\n" + content + "\n").Todos[0].Text; got != want {
 			t.Errorf("%q became %q, want %q", content, got, want)
+		}
+	}
+}
+
+func TestCodeAndLinksKeepTheirMeaning(t *testing.T) {
+	for _, text := range []string{
+		"``a `#b` c``", "`` `#x` ``", "```a``#b```", "`plain`",
+		"[jump](foo(bar(baz))#dest)", "[jump](<a b#dest>)", "[jump](<a(b#dest>)",
+	} {
+		first := ParseMarkdown("- [ ] " + text + "\n").Todos[0]
+		if len(first.Tags) != 0 {
+			t.Errorf("%q has tags %q", text, first.Tags)
+		}
+		if again := ParseMarkdown("- [ ] " + first.Text + "\n").Todos[0]; again.Text != first.Text {
+			t.Errorf("%q became %q, then %q", text, first.Text, again.Text)
+		}
+		if spans := ScanInline(first.Text); len(spans) != 1 || spans[0].End != len(first.Text) {
+			t.Errorf("%q: found %v in %q", text, spans, first.Text)
 		}
 	}
 }
