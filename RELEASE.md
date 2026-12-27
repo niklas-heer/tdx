@@ -1,8 +1,22 @@
 # Releasing tdx
 
-tdx remains pre-1.0. The current release is **[0.15.6](https://github.com/niklas-heer/tdx/releases/tag/v0.15.6)**. A 1.0 release requires a separate stabilization decision.
+tdx remains pre-1.0. A 1.0 release requires a separate stabilization decision. GitHub shows the [latest release](https://github.com/niklas-heer/tdx/releases/latest).
 
-Update `version` in `tdx.toml` and write reviewed user-facing notes in `docs/releases/<version>.md` in a pull request. Update README release highlights, website feature descriptions and upgrade instructions at the same time. Merge the release changes and wait for CI to pass before publishing.
+## 1. Prepare the release
+
+Make these changes in one pull request:
+
+1. Set the new `version` in `tdx.toml`. No script increments it.
+2. Write the release notes in `docs/releases/<version>.md`. The workflow publishes this file as the GitHub release text.
+3. Add the release as the first entry in `website/changelog.mjs`, with its release date. The website build fails when the newest entry does not match the version in `tdx.toml`.
+4. Update README.md and the website if features, keys or commands changed.
+5. Run `mise run test:site`. CI does not test the website. [website/README.md](website/README.md) describes the setup.
+
+Merge the pull request and wait for CI on `main` to pass.
+
+To look at the release binaries first, run `mise run release-artifacts`. It needs Docker and writes them to `dist/`.
+
+## 2. Publish
 
 ```bash
 git switch main
@@ -10,32 +24,55 @@ git pull --ff-only
 mise run release
 ```
 
-The release task verifies a clean checkout of `main`, checks that local and remote commits match, runs local validation, and asks before pushing the single version tag. It uses the version already configured in `tdx.toml` and does not increment it automatically.
+The script stops unless the checkout is clean, on `main` and equal to `origin/main`, and the tag is new. It then runs `mise run check`, asks for confirmation and pushes the tag `v<version>`.
 
-The tag workflow first validates the exact tagged commit through the shared portable and native matrix, independently of the local helper. Only after all checks succeed does it verify the version, build five platform binaries with Dagger, publish SHA256SUMS and signed build provenance, use the reviewed release notes (or generate notes when none exist), create the GitHub release, and attempt to update the Homebrew tap. The application and Dagger module use the compatible toolchains documented in README.md.
+The tag starts [the release workflow](.github/workflows/release.yml), which:
 
-To inspect release artifacts without publishing:
+1. runs the same portable and native checks as CI on the tagged commit,
+2. checks that the tag matches `tdx.toml`,
+3. builds the five binaries with Dagger,
+4. adds `SHA256SUMS` and the signed build provenance in `provenance.json`,
+5. creates the GitHub release with the notes from `docs/releases/`,
+6. opens a pull request that updates the Homebrew formula.
+
+If that file does not exist, the workflow generates notes from the commits through OpenRouter. That needs the `OPENROUTER_API_KEY` secret, and nobody reviews the text before it is published.
+
+## 3. Check the release
+
+- GitHub marks the release as the latest.
+- It has five binaries, `SHA256SUMS` and `provenance.json`.
+- A downloaded binary reports the new version with `tdx --version`.
+- `gh attestation verify <binary> --repo niklas-heer/tdx` succeeds.
+- The [install command](README.md#quick-install-script) installs the new version. It uses the latest release unless `TDX_VERSION` is set.
+
+## 4. Update Homebrew and Arch Linux
+
+The workflow opens a pull request from `update/tdx-<version>` in [niklas-heer/homebrew-tap](https://github.com/niklas-heer/homebrew-tap/pulls). Compare its version and four checksums with `SHA256SUMS`, then merge it. Homebrew users get the release only after the merge.
+
+If only the Homebrew job failed, re-run that job. It updates the same branch and reuses an open pull request. Do not re-run the job that created the GitHub release.
+
+To update the formula by hand, run this with a checkout of the tap, then open a pull request there:
 
 ```bash
-mise run release-artifacts
-ls dist/
+TAP_REPO=/path/to/homebrew-tap mise run update-homebrew -- <version>
 ```
 
-For a release containing SHA256SUMS, users can set `TDX_VERSION` when running the install script. The script fails closed if its checksum manifest is missing or invalid; historical releases such as v0.14.0 require Homebrew or a direct release-asset download. `TDX_INSTALL_DIR` overrides the default `~/.local/bin` destination. `gh attestation verify <binary> --repo niklas-heer/tdx` verifies release provenance separately.
+The Arch Linux package updates on its own schedule: an hourly workflow in [niklas-heer/arch-repo](https://github.com/niklas-heer/arch-repo/pulls) opens a pull request there. Merge that one too.
 
-The website is GitHub Pages, published from `main:/docs`; merging documentation updates triggers deployment. Verify the Pages build, the live release link and installer after publishing. Keep `docs/install.sh` byte-identical to `scripts/install.sh`.
+## 5. Deploy the website
 
-Before calling a release complete, verify that GitHub marks it as the latest release, all five binaries plus SHA256SUMS and provenance.json are present, downloaded binaries report the intended version, and the Homebrew formula references the new version and checksums. Read the generated notes before announcing the release. The reviewed-note path requires no OpenRouter credentials; the legacy generated-note path does.
+Deploy [tdx.nheer.io](https://tdx.nheer.io/) after the GitHub release exists, because the site shows the new version and links to it. The site is a Cloudflare Worker, and no workflow deploys it. From the released commit, with Wrangler signed in to Cloudflare, run:
 
-Verify release-note selection offline with `mise run test:release-notes` (also included in `mise run check` and portable CI).
+```bash
+COUNTER_SERVICE=<counter Worker name> mise run deploy-site
+node website/browser.test.cjs --live
+```
 
-## Homebrew pull request requirement
+[website/README.md](website/README.md#deploy) explains the counter Worker and how to roll back.
 
-The tap protects `main` with a pull request requirement. The current release workflow attempts a direct push, which was rejected for v0.14.0. Complete the formula update through a PR:
+## GitHub Pages
 
-1. Clone `niklas-heer/homebrew-tap` and create a release branch.
-2. In the tdx checkout, run `TAP_REPO=/path/to/homebrew-tap mise run update-homebrew -- 0.14.0`, substituting the release version.
-3. Check all four formula checksums against the published release assets. Commit with `chore: update tdx to v0.14.0`, push the branch, create the tap PR, and merge after review.
-4. Re-run only the failed Homebrew job. Once the formula matches, it completes without another push. Do not re-run the successful release-creation job for an existing release.
+GitHub Pages must keep serving the `docs/` folder of `main` at `https://niklas-heer.github.io/tdx/`. The published install command downloads `docs/install.sh` from there. Every merge to `main` that changes `docs/` updates it.
 
-The workflow needs a future change to create a tap PR automatically; keep the repository protection enabled. For v0.14.0, see the [formula update PR](https://github.com/niklas-heer/homebrew-tap/pull/3).
+- Keep `docs/install.sh` byte-identical to `scripts/install.sh`. After a change, run `cp scripts/install.sh docs/install.sh`.
+- `docs/index.html` only sends visitors to tdx.nheer.io.

@@ -7,6 +7,8 @@
 
 **Your todos, in markdown, done fast.**
 
+**Website: [tdx.nheer.io](https://tdx.nheer.io/)**
+
 **[Try tdx in your browser](https://tdx.nheer.io/#demo)**: check a task and watch the Markdown file change.
 
 **[Watch the 59-second film](https://youtu.be/Z2-yN1zXzK4)** on YouTube: one Markdown file, one key, one box checked.
@@ -52,61 +54,13 @@ Press **s** to open the section overview. It lists every Markdown heading, inclu
 | a | Show all tasks and clear folds |
 | Esc | Return to the task list |
 
-While focused, **n** adds a task after the selection; in an empty section it creates that section's first task. **N** adds to the focused section's own task list. Press **S** to return to all sections. Tag, priority, due-date, completed-task filters, and search respect the current section. Focus and folds last for the current session and reset when a file is reloaded, headings change, or an edit is undone. Save a named view to recall them later. **u** undoes up to 100 edits during the session.
+While focused, **n** adds a task after the selection; in an empty section it creates that section's first task. **N** adds to the focused section's own task list. Press **S** to return to all sections. Tag, priority, due-date, completed-task filters, and search respect the current section. Focus and folds last for the current session and reset when a file is reloaded or its headings change. Save a named view to recall them later. **u** undoes up to 100 edits during the session.
 
 Section editing uses the same guarded saves and version history as task editing. Read-only files support section browsing and focus without permitting heading edits.
 
-### What's new in 0.15.6
+## What's new
 
-[Release notes and upgrade instructions](docs/releases/0.15.6.md) · [Download v0.15.6](https://github.com/niklas-heer/tdx/releases/tag/v0.15.6)
-
-- Due date colors follow your local calendar. Before, west of UTC a task due tomorrow could show as urgent in the evening, and a task four days away showed as due soon.
-
-### What's new in 0.15.5
-
-[Release notes and upgrade instructions](docs/releases/0.15.5.md) · [Download v0.15.5](https://github.com/niklas-heer/tdx/releases/tag/v0.15.5)
-
-- Editing a task with `e` keeps its bold text, links, images and code. Before, saving an edit removed the Markdown from the file.
-
-### What's new in 0.15.4
-
-[Release notes and upgrade instructions](docs/releases/0.15.4.md) · [Download v0.15.4](https://github.com/niklas-heer/tdx/releases/tag/v0.15.4)
-
-- The tag (`t`) and priority (`p`) menus now scroll with the cursor. Your selection stays visible when you resize the terminal, even with a section in focus.
-
-### What's new in 0.15.3
-
-[Release notes](docs/releases/0.15.3.md) · [Download v0.15.3](https://github.com/niklas-heer/tdx/releases/tag/v0.15.3)
-
-- Maintenance release: tdx itself is unchanged. The release workflow now updates the Homebrew formula through a pull request.
-
-### What's new in 0.15.2
-
-[Release notes](docs/releases/0.15.2.md) · [Download v0.15.2](https://github.com/niklas-heer/tdx/releases/tag/v0.15.2)
-
-- Security update: the compression library tdx uses for version history is at v1.20.2 for advisory GHSA-fpmh-frq8-7rj8.
-
-### What's new in 0.15.1
-
-[Release notes and behavior changes](docs/releases/0.15.1.md) · [Download v0.15.1](https://github.com/niklas-heer/tdx/releases/tag/v0.15.1)
-
-- CLI commands respect a file's read-only setting, saves refuse write-protected files and quitting warns about unsaved changes.
-- Version history and the recent files list are readable only by you.
-- Fixes for external file changes, saving themes, `tdx last`, clipboard copying, zsh completion and short terminals.
-
-### What's new in 0.15.0
-
-[Release notes and upgrade guidance](docs/releases/0.15.0.md) · [Download v0.15.0](https://github.com/niklas-heer/tdx/releases/tag/v0.15.0)
-
-- Save named views of your filters and section focus, and optionally reopen the last one.
-- Filter `list` by priority, due date and section, and retry `done`/`undone` safely.
-- Guard scripted writes with `list --with-revision` and `--if-revision`; generate shell completions.
-- Edit, move and sort tasks without rewriting unrelated Markdown; unsupported edits fail instead of corrupting a file.
-- Use manual save as the new name for read-only mode; the old flags and setting keep working.
-- Copy reliably on macOS, Linux and Windows, and enjoy steadier inline TUI frames.
-- Install verified releases with checksums and signed provenance.
-
-Highlights of 0.14.0 (sections, JSON output, international input) are in the [0.14.0 notes](docs/releases/0.14.0.md).
+The [changelog](https://tdx.nheer.io/changelog) lists what changed in each release. The [release notes](docs/releases/) from 0.14.0 on also cover behavior changes and how to upgrade.
 
 ## Saved views
 
@@ -149,7 +103,8 @@ Each JSON task contains:
 | Field | Meaning |
 | --- | --- |
 | `index` | One-based position in the full file, preserved when filtering |
-| `text`, `checked` | Markdown task text and completion state |
+| `text` | Task text. Links and `` `code` `` keep their Markdown; emphasis and strikethrough lose their markers, and an image becomes its alt text |
+| `checked` | Completion state |
 | `depth`, `parent_index` | Nesting depth and one-based parent position; `null` for root tasks |
 | `tags`, `priority` | Tag array (empty is `[]`); priority `0` means unset |
 | `due_date` | `YYYY-MM-DD` or `null` |
@@ -332,6 +287,7 @@ Press `:` to open the command palette with fuzzy search. Available commands:
 | `line-numbers` | Toggle relative line numbers |
 | `set-max-visible` | Set max visible items for this session |
 | `show-headings` | Toggle displaying markdown headings between tasks |
+| `theme` | Change the color theme with a live preview |
 
 **Manual Save (compatible with read-only mode):**
 
@@ -341,7 +297,7 @@ Start tdx with `--manual-save`, `-r`, or `--read-only` for workflows where you w
 tdx -r checklist.md
 ```
 
-The status bar displays `MANUAL SAVE`. Use `:save` to save when ready, or `:manual-save` (legacy alias `:read-only`) to enable automatic saving. This mode permits temporary task edits, including indenting and outdenting. CLI commands that change tasks are rejected while manual save is on, decided in the same order as other settings: a flag, then the file's `read-only` setting, then `config.toml`. The preferred global setting is `[defaults] manual_save = true`; an explicitly set `manual_save` overrides the legacy `read_only` setting.
+The status bar displays `MANUAL SAVE`. Use `:save` to save when ready, or `:manual-save` (legacy alias `:read-only`) to enable automatic saving. This mode permits temporary task edits, including indenting and outdenting. CLI commands that change tasks are rejected while manual save is on, decided in the same order as other settings: a flag, then the file's `manual-save` or `read-only` setting, then `config.toml`. The preferred global setting is `[defaults] manual_save = true`; an explicitly set `manual_save` overrides the legacy `read_only` setting.
 
 **Vim-style navigation:**
 - `5j` - Move down 5 lines
@@ -381,13 +337,13 @@ Add hashtags to your todos for organization:
 
 Press `t` to open tag filter mode:
 - Navigate with `↑/↓` or `j/k`
-- Toggle tags with `Space` or `Enter`
-- Clear all filters with `c`
-- Press `Esc` when done
+- Turn a tag on or off with `Space` or `Enter`, which also closes the menu
+- Clear the tag filters with `c`
+- Press `Esc` to close the menu
 
-Tags can use letters and digits of any script, such as `#größe` or `#買い物`, plus `-` and `_`. A `#` inside a word, web address or code span does not start a tag, so `C#`, `https://example.com/page#part` and `` `#fff` `` stay plain text.
+Tags can use letters and digits of any script, such as `#größe` or `#買い物`, plus `-` and `_`. A `#` inside a word, web address, link destination or code span does not start a tag, so `C#`, `https://example.com/page#part` and `` `#fff` `` stay plain text.
 
-Active tag filters are shown in the status bar. Todos are automatically filtered to show only matching items. If a filter hides the selected task, the cursor moves to the nearest visible one.
+Active tag filters are shown in the status bar. The list shows tasks that have any of the chosen tags and ignores upper and lower case. On the command line, `list --tag` is stricter: a task needs every given tag in the exact case. If a filter hides the selected task, the cursor moves to the nearest visible one.
 
 **Priorities:**
 
@@ -401,11 +357,10 @@ Add priority markers to your todos using `!p1`, `!p2`, `!p3`, etc.:
 - [ ] Add nice-to-have feature
 ```
 
-Priority levels:
-- `!p1` - Critical/Urgent (displayed in red)
-- `!p2` - High priority (displayed in orange)
-- `!p3` - Medium priority (displayed in yellow)
-- `!p4+` - Lower priorities (displayed dimmed)
+Priority levels, with their colors in the default theme:
+- `!p1` - Critical/Urgent (red)
+- `!p2` - High priority (purple)
+- `!p3` and lower - Medium and lower priority (dimmed)
 
 Use the `:sort-priority` command to sort todos by priority (p1 first, then p2, etc.). Tasks without a priority marker are placed at the end. You can combine priorities with tags: `Fix bug !p1 #backend #urgent`
 
@@ -413,9 +368,9 @@ Use the `:sort-priority` command to sort todos by priority (p1 first, then p2, e
 
 Press `p` to open priority filter mode:
 - Navigate with `↑/↓` or `j/k`
-- Toggle priorities with `Space` or `Enter`
-- Clear all filters with `c`
-- Press `Esc` when done
+- Turn a priority on or off with `Space` or `Enter`, which also closes the menu
+- Clear the priority filters with `c`
+- Press `Esc` to close the menu
 
 Active priority filters are shown in the status bar (e.g., `⚡ p1 p2`). You can combine priority and tag filters to narrow down your view.
 
@@ -430,11 +385,10 @@ Add due dates to your todos using `@due(YYYY-MM-DD)`:
 - [ ] Plan team meeting @due(2025-12-15)
 ```
 
-Due date display colors based on urgency:
-- **Overdue** - Red (past the due date)
-- **Due today** - Orange
-- **Due soon** - Yellow (within 3 days)
-- **Future** - Dimmed
+Due dates are colored by urgency. In the default theme:
+- **Overdue or due today** - Cyan
+- **Due soon** - Blue (within 3 days)
+- **Later** - Dimmed
 
 Use the `:sort-due` command to sort todos by due date (earliest first). Tasks without a due date are placed at the end. You can combine due dates with priorities and tags.
 
@@ -446,7 +400,7 @@ Press `D` (capital D) to open due date filter mode:
 - **This Week** - Show tasks due within 7 days
 - **Has Due Date** - Show all tasks with any due date
 
-Navigate with `↑/↓` or `j/k`, select with `Space` or `Enter`, clear with `c`, and press `Esc` when done.
+Navigate with `↑/↓` or `j/k`, select with `Space` or `Enter` (this closes the menu), clear with `c`, and press `Esc` to close.
 
 Active due date filters are shown in the status bar (e.g., `📅 overdue`). You can combine due date filters with priority and tag filters.
 
@@ -487,10 +441,10 @@ tdx automatically tracks recently opened files and restores your cursor position
 **TUI Mode:**
 
 Press `r` in the TUI to open the recent files overlay:
-- Type to filter files by path (fuzzy search)
-- Navigate with `↑/↓` or `j/k`
+- Type to show only files whose path contains the text
+- Navigate with `↑/↓`
 - Press `Enter` to open a file
-- Press `Esc` or `r` to close
+- Press `Esc` to close
 
 **CLI Commands:**
 
@@ -558,7 +512,7 @@ Todos are stored in `todo.md` using standard Markdown:
 - [ ] Another task
 ```
 
-Checkbox-only changes to a freshly loaded document preserve every surrounding byte, including frontmatter, HTML, fenced examples and line endings. Adding, editing, moving or removing tasks uses the AST serializer and may normalize formatting. HTML blocks, table syntax and ordinary paragraph line breaks are retained, but complex multiline task bodies and reference definitions do not yet have a general lossless round-trip guarantee. Keep rich documents under version control.
+tdx changes only the part of the file that an edit affects. Frontmatter, HTML, tables, reference definitions, fenced examples and line endings elsewhere stay as they are. An edit that tdx cannot make safely, such as moving a task inside a blockquote, returns an error and leaves the file alone. See [Editing and Markdown preservation](#editing-and-markdown-preservation) for details.
 
 ### Configuration
 
@@ -583,7 +537,7 @@ file = "todo.md"      # default file (use ~/path for central file)
 max_visible = 0       # 0 = unlimited
 word_wrap = true
 show_headings = false
-read_only = false
+manual_save = false
 filter_done = false
 
 [recent]
@@ -619,7 +573,7 @@ Add YAML frontmatter to customize behavior for specific files:
 
 ```markdown
 ---
-read-only: false
+manual-save: false
 max-visible: 10
 show-headings: true
 ---
@@ -628,12 +582,14 @@ show-headings: true
 - [ ] Task one
 ```
 
+The settings are `manual-save`, `max-visible`, `show-headings`, `filter-done` and `word-wrap`. `read-only` is the older name of `manual-save`; if a file has both, `manual-save` wins. tdx ignores keys that belong to other programs.
+
 **Examples:**
 
-Read-only checklist (TUI edits need `:save`, CLI changes are rejected):
+Reusable checklist (TUI edits need `:save`, CLI changes are rejected):
 ```markdown
 ---
-read-only: true
+manual-save: true
 ---
 # Shopping List
 - [ ] Milk
@@ -667,9 +623,9 @@ Settings are applied in this order (highest to lowest priority):
 **Example:**
 ```bash
 # config.toml sets word_wrap = false
-# Frontmatter sets read-only: true
+# Frontmatter sets manual-save: true
 # CLI flag: --show-headings
-# Result: word_wrap=false, read_only=true, show_headings=true
+# Result: word_wrap=false, manual_save=true, show_headings=true
 tdx --show-headings todo.md
 ```
 
@@ -719,8 +675,9 @@ tdx/
 │   ├── cmd/             # CLI command handlers
 │   │   └── cli.go       # List, add, toggle, etc.
 │   ├── config/          # Configuration handling
-│   │   ├── config.go    # Legacy YAML config (deprecated)
-│   │   └── recent.go    # Recent files tracking
+│   │   ├── config.go    # Configuration directory
+│   │   ├── recent.go    # Recent files tracking
+│   │   └── views.go     # Saved views
 │   └── util/            # Utilities
 │       ├── text.go      # Text processing, fuzzy search
 │       ├── clipboard.go # Clipboard operations
@@ -879,9 +836,9 @@ tdx project.md add "Task"     # All commands work
 
 ### Build Configuration
 
-Build metadata in `tdx.toml`:
+Build metadata in `tdx.toml`, where `version` is the release to build:
 ```toml
-version = "0.6.0"
+version = "1.2.3"
 description = "your todos, in markdown, done fast"
 ```
 
