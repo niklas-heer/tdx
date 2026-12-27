@@ -175,6 +175,9 @@ func SerializeMarkdown(fm *FileModel) string {
 
 	// Preserve unfamiliar keys, comments and formatting unless settings changed.
 	if fm.rawFrontmatter != "" && reflect.DeepEqual(fm.Metadata, fm.loadedMetadata) {
+		if content != "" && !strings.HasSuffix(fm.rawFrontmatter, "\n") {
+			return fm.rawFrontmatter + "\n" + content // The file ended here.
+		}
 		return fm.rawFrontmatter + content
 	}
 

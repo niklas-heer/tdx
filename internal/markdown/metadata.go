@@ -21,7 +21,7 @@ type Metadata struct {
 
 // frontmatterRegex matches YAML frontmatter at the start of a file
 // Format: ---\n...yaml...\n---\n
-var frontmatterRegex = regexp.MustCompile(`(?s)^---\s*\n(.*?)\n---\s*\n`)
+var frontmatterRegex = regexp.MustCompile(`(?s)^---\s*\n(.*?)\n---(?:\s*\n|\s*\z)`)
 
 // ParseMetadata extracts YAML frontmatter from markdown content
 // Returns the metadata and the content without frontmatter
@@ -106,18 +106,18 @@ var (
 )
 
 // protectionInBrokenYAML looks for read-only and manual-save in frontmatter that
-// does not parse. It cannot tell which of them count, so any value but a plain
-// false protects the file. Only whole lines are safe to skip as comments: a #
-// further on may be part of a quoted text.
+// does not parse. It cannot tell which of them count. Any value but a plain
+// false protects the file, and nothing in here lifts the configured protection.
+// Only whole lines are safe to skip as comments: a # further on may be part of a
+// quoted text.
 func protectionInBrokenYAML(content string) *bool {
-	var protected *bool
 	for _, match := range protectionRegex.FindAllStringSubmatch(commentRegex.ReplaceAllString(content, ""), -1) {
-		on := !strings.EqualFold(match[1], "false")
-		if protected == nil || on {
-			protected = &on
+		if !strings.EqualFold(match[1], "false") {
+			protected := true
+			return &protected
 		}
 	}
-	return protected
+	return nil
 }
 
 // set stores one setting. A value of the wrong type changes nothing.
