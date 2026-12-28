@@ -2,6 +2,14 @@
 // Strings are plain text; the only markup is `code` and [text](https://...).
 export default [
   {
+    version: "1.0.1",
+    date: "2026-12-28",
+    title: "Security updates for the build tools",
+    changed: [
+      "tdx itself is unchanged. This release only updates two libraries used to build tdx and to run an experiment, because of security advisories. Neither is part of the `tdx` program.",
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-12-27",
     title: "Stable, with safer keys and files",
